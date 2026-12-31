@@ -40,6 +40,9 @@
 #include "../object3d/projectile/projectile.h"
 #include "../game.h" // FIXME "game.h" should be replaced by individual headers
 #include "SDL2/SDL.h"
+#ifdef __EMSCRIPTEN__
+#include "../platform/web.h"
+#endif // __EMSCRIPTEN__
 
 // NOTE switch to nested namespace definition (namespace A::B::C { ... }) (since C++17)
 namespace viewizard {
@@ -599,6 +602,17 @@ void GamePlayerShip()
             }
 
         }
+
+#ifdef __EMSCRIPTEN__
+        // finger on touch screen or locked mouse, same as mouse movements
+        float DragX, DragY;
+        if (WebGetDrag(DragX, DragY)) {
+            float Koef = 0.9f + GameConfig().ControlSensivity / 10.0f;
+            MoveFB -= 2.0f * DragY * Koef;
+            MoveLR += 2.0f * DragX * Koef;
+            NeedSkip = true;
+        }
+#endif // __EMSCRIPTEN__
 
         // keyboard
         if (!NeedSkip) {
