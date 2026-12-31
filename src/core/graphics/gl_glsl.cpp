@@ -97,6 +97,18 @@ static void CheckOGLError(const char *FunctionName)
 }
 
 /*
+ * Print (and reset) OpenGL errors, debug build only.
+ * Should be used for all code, that called for each object, since glGetError() force CPU to wait for GPU,
+ * what is really expensive (especially for web build).
+ */
+static void CheckOGLErrorDebug([[gnu::unused]] const char *FunctionName)
+{
+#ifndef NDEBUG
+    CheckOGLError(FunctionName);
+#endif // NDEBUG
+}
+
+/*
  * Print out the information log for a shader object.
  */
 static void PrintShaderInfoLog(GLuint shader, const std::string &ShaderName)
@@ -353,7 +365,7 @@ bool vw_UseShaderProgram(std::shared_ptr<cGLSL> &sharedGLSL)
     }
 
     pfn_glUseProgram(sharedGLSL->Program);
-    CheckOGLError(__func__);
+    CheckOGLErrorDebug(__func__);
 
     return true;
 }
@@ -377,7 +389,7 @@ bool vw_StopShaderProgram()
     }
 
     pfn_glUseProgram(0);
-    CheckOGLError(__func__);
+    CheckOGLErrorDebug(__func__);
 
     return true;
 }
@@ -416,7 +428,7 @@ bool vw_Uniform1i(GLint UniformLocation, int data)
     }
 
     pfn_glUniform1i(UniformLocation, data);
-    CheckOGLError(__func__);
+    CheckOGLErrorDebug(__func__);
 
     return true;
 }
@@ -431,7 +443,7 @@ bool vw_Uniform1f(GLint UniformLocation, float data)
     }
 
     pfn_glUniform1f(UniformLocation, data);
-    CheckOGLError(__func__);
+    CheckOGLErrorDebug(__func__);
 
     return true;
 }
@@ -446,7 +458,7 @@ bool vw_Uniform3f(GLint UniformLocation, float data1, float data2, float data3)
     }
 
     pfn_glUniform3f(UniformLocation, data1, data2, data3);
-    CheckOGLError(__func__);
+    CheckOGLErrorDebug(__func__);
 
     return true;
 }

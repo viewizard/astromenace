@@ -122,12 +122,24 @@ PFNGLRENDERBUFFERSTORAGEMULTISAMPLECOVERAGENVPROC pfn_glRenderbufferStorageMulti
 
 
 /*
+ * Get pointer to the GL function.
+ */
+static void *GetGLProcAddress(const char *Name)
+{
+#ifdef __EMSCRIPTEN__
+    return gles::GetProcAddress(Name);
+#else
+    return SDL_GL_GetProcAddress(Name);
+#endif // __EMSCRIPTEN__
+}
+
+/*
  * OpenGL 1.3 initialization (only what we need or would need in future).
  */
 bool Initialize_OpenGL_1_3()
 {
-    pfn_glActiveTexture = reinterpret_cast<PFNGLACTIVETEXTUREPROC>(SDL_GL_GetProcAddress("glActiveTexture"));
-    pfn_glClientActiveTexture = reinterpret_cast<PFNGLCLIENTACTIVETEXTUREPROC>(SDL_GL_GetProcAddress("glClientActiveTexture"));
+    pfn_glActiveTexture = reinterpret_cast<PFNGLACTIVETEXTUREPROC>(GetGLProcAddress("glActiveTexture"));
+    pfn_glClientActiveTexture = reinterpret_cast<PFNGLCLIENTACTIVETEXTUREPROC>(GetGLProcAddress("glClientActiveTexture"));
 
     if (!pfn_glActiveTexture
         || !pfn_glClientActiveTexture) {
@@ -146,11 +158,11 @@ bool Initialize_OpenGL_1_3()
 bool Initialize_OpenGL_1_5()
 {
     // get pointers to the GL functions
-    pfn_glBindBuffer = reinterpret_cast<PFNGLBINDBUFFERPROC>(SDL_GL_GetProcAddress("glBindBuffer"));
-    pfn_glDeleteBuffers = reinterpret_cast<PFNGLDELETEBUFFERSPROC>(SDL_GL_GetProcAddress("glDeleteBuffers"));
-    pfn_glGenBuffers = reinterpret_cast<PFNGLGENBUFFERSPROC>(SDL_GL_GetProcAddress("glGenBuffers"));
-    pfn_glIsBuffer = reinterpret_cast<PFNGLISBUFFERPROC>(SDL_GL_GetProcAddress("glIsBuffer"));
-    pfn_glBufferData = reinterpret_cast<PFNGLBUFFERDATAPROC>(SDL_GL_GetProcAddress("glBufferData"));
+    pfn_glBindBuffer = reinterpret_cast<PFNGLBINDBUFFERPROC>(GetGLProcAddress("glBindBuffer"));
+    pfn_glDeleteBuffers = reinterpret_cast<PFNGLDELETEBUFFERSPROC>(GetGLProcAddress("glDeleteBuffers"));
+    pfn_glGenBuffers = reinterpret_cast<PFNGLGENBUFFERSPROC>(GetGLProcAddress("glGenBuffers"));
+    pfn_glIsBuffer = reinterpret_cast<PFNGLISBUFFERPROC>(GetGLProcAddress("glIsBuffer"));
+    pfn_glBufferData = reinterpret_cast<PFNGLBUFFERDATAPROC>(GetGLProcAddress("glBufferData"));
 
     if (!pfn_glBindBuffer
         || !pfn_glDeleteBuffers
@@ -174,48 +186,48 @@ bool Initialize_OpenGL_1_5()
  */
 bool Initialize_OpenGL_2_0()
 {
-    pfn_glAttachShader = reinterpret_cast<PFNGLATTACHSHADERPROC>(SDL_GL_GetProcAddress("glAttachShader"));
-    pfn_glBindAttribLocation = reinterpret_cast<PFNGLBINDATTRIBLOCATIONPROC>(SDL_GL_GetProcAddress("glBindAttribLocation"));
-    pfn_glCompileShader = reinterpret_cast<PFNGLCOMPILESHADERPROC>(SDL_GL_GetProcAddress("glCompileShader"));
-    pfn_glCreateProgram = reinterpret_cast<PFNGLCREATEPROGRAMPROC>(SDL_GL_GetProcAddress("glCreateProgram"));
-    pfn_glCreateShader = reinterpret_cast<PFNGLCREATESHADERPROC>(SDL_GL_GetProcAddress("glCreateShader"));
-    pfn_glDeleteProgram = reinterpret_cast<PFNGLDELETEPROGRAMPROC>(SDL_GL_GetProcAddress("glDeleteProgram"));
-    pfn_glDeleteShader = reinterpret_cast<PFNGLDELETESHADERPROC>(SDL_GL_GetProcAddress("glDeleteShader"));
-    pfn_glDetachShader = reinterpret_cast<PFNGLDETACHSHADERPROC>(SDL_GL_GetProcAddress("glDetachShader"));
-    pfn_glGetActiveAttrib = reinterpret_cast<PFNGLGETACTIVEATTRIBPROC>(SDL_GL_GetProcAddress("glGetActiveAttrib"));
-    pfn_glGetActiveUniform = reinterpret_cast<PFNGLGETACTIVEUNIFORMPROC>(SDL_GL_GetProcAddress("glGetActiveUniform"));
-    pfn_glGetAttachedShaders = reinterpret_cast<PFNGLGETATTACHEDSHADERSPROC>(SDL_GL_GetProcAddress("glGetAttachedShaders"));
-    pfn_glGetAttribLocation = reinterpret_cast<PFNGLGETATTRIBLOCATIONPROC>(SDL_GL_GetProcAddress("glGetAttribLocation"));
-    pfn_glGetProgramiv = reinterpret_cast<PFNGLGETPROGRAMIVPROC>(SDL_GL_GetProcAddress("glGetProgramiv"));
-    pfn_glGetProgramInfoLog = reinterpret_cast<PFNGLGETPROGRAMINFOLOGPROC>(SDL_GL_GetProcAddress("glGetProgramInfoLog"));
-    pfn_glGetShaderiv = reinterpret_cast<PFNGLGETSHADERIVPROC>(SDL_GL_GetProcAddress("glGetShaderiv"));
-    pfn_glGetShaderInfoLog = reinterpret_cast<PFNGLGETSHADERINFOLOGPROC>(SDL_GL_GetProcAddress("glGetShaderInfoLog"));
-    pfn_glGetShaderSource = reinterpret_cast<PFNGLGETSHADERSOURCEPROC>(SDL_GL_GetProcAddress("glGetShaderSource"));
-    pfn_glGetUniformLocation = reinterpret_cast<PFNGLGETUNIFORMLOCATIONPROC>(SDL_GL_GetProcAddress("glGetUniformLocation"));
-    pfn_glGetUniformfv = reinterpret_cast<PFNGLGETUNIFORMFVPROC>(SDL_GL_GetProcAddress("glGetUniformfv"));
-    pfn_glGetUniformiv = reinterpret_cast<PFNGLGETUNIFORMIVPROC>(SDL_GL_GetProcAddress("glGetUniformiv"));
-    pfn_glIsProgram = reinterpret_cast<PFNGLISPROGRAMPROC>(SDL_GL_GetProcAddress("glIsProgram"));
-    pfn_glIsShader = reinterpret_cast<PFNGLISSHADERPROC>(SDL_GL_GetProcAddress("glIsShader"));
-    pfn_glLinkProgram = reinterpret_cast<PFNGLLINKPROGRAMPROC>(SDL_GL_GetProcAddress("glLinkProgram"));
-    pfn_glShaderSource = reinterpret_cast<PFNGLSHADERSOURCEPROC>(SDL_GL_GetProcAddress("glShaderSource"));
-    pfn_glUseProgram = reinterpret_cast<PFNGLUSEPROGRAMPROC>(SDL_GL_GetProcAddress("glUseProgram"));
-    pfn_glUniform1f = reinterpret_cast<PFNGLUNIFORM1FPROC>(SDL_GL_GetProcAddress("glUniform1f"));
-    pfn_glUniform2f = reinterpret_cast<PFNGLUNIFORM2FPROC>(SDL_GL_GetProcAddress("glUniform2f"));
-    pfn_glUniform3f = reinterpret_cast<PFNGLUNIFORM3FPROC>(SDL_GL_GetProcAddress("glUniform3f"));
-    pfn_glUniform4f = reinterpret_cast<PFNGLUNIFORM4FPROC>(SDL_GL_GetProcAddress("glUniform4f"));
-    pfn_glUniform1i = reinterpret_cast<PFNGLUNIFORM1IPROC>(SDL_GL_GetProcAddress("glUniform1i"));
-    pfn_glUniform2i = reinterpret_cast<PFNGLUNIFORM2IPROC>(SDL_GL_GetProcAddress("glUniform2i"));
-    pfn_glUniform3i = reinterpret_cast<PFNGLUNIFORM3IPROC>(SDL_GL_GetProcAddress("glUniform3i"));
-    pfn_glUniform4i = reinterpret_cast<PFNGLUNIFORM4IPROC>(SDL_GL_GetProcAddress("glUniform4i"));
-    pfn_glUniform1fv = reinterpret_cast<PFNGLUNIFORM1FVPROC>(SDL_GL_GetProcAddress("glUniform1fv"));
-    pfn_glUniform2fv = reinterpret_cast<PFNGLUNIFORM2FVPROC>(SDL_GL_GetProcAddress("glUniform2fv"));
-    pfn_glUniform3fv = reinterpret_cast<PFNGLUNIFORM3FVPROC>(SDL_GL_GetProcAddress("glUniform3fv"));
-    pfn_glUniform4fv = reinterpret_cast<PFNGLUNIFORM4FVPROC>(SDL_GL_GetProcAddress("glUniform4fv"));
-    pfn_glUniform1iv = reinterpret_cast<PFNGLUNIFORM1IVPROC>(SDL_GL_GetProcAddress("glUniform1iv"));
-    pfn_glUniform2iv = reinterpret_cast<PFNGLUNIFORM2IVPROC>(SDL_GL_GetProcAddress("glUniform2iv"));
-    pfn_glUniform3iv = reinterpret_cast<PFNGLUNIFORM3IVPROC>(SDL_GL_GetProcAddress("glUniform3iv"));
-    pfn_glUniform4iv = reinterpret_cast<PFNGLUNIFORM4IVPROC>(SDL_GL_GetProcAddress("glUniform4iv"));
-    pfn_glValidateProgram = reinterpret_cast<PFNGLVALIDATEPROGRAMPROC>(SDL_GL_GetProcAddress("glValidateProgram"));
+    pfn_glAttachShader = reinterpret_cast<PFNGLATTACHSHADERPROC>(GetGLProcAddress("glAttachShader"));
+    pfn_glBindAttribLocation = reinterpret_cast<PFNGLBINDATTRIBLOCATIONPROC>(GetGLProcAddress("glBindAttribLocation"));
+    pfn_glCompileShader = reinterpret_cast<PFNGLCOMPILESHADERPROC>(GetGLProcAddress("glCompileShader"));
+    pfn_glCreateProgram = reinterpret_cast<PFNGLCREATEPROGRAMPROC>(GetGLProcAddress("glCreateProgram"));
+    pfn_glCreateShader = reinterpret_cast<PFNGLCREATESHADERPROC>(GetGLProcAddress("glCreateShader"));
+    pfn_glDeleteProgram = reinterpret_cast<PFNGLDELETEPROGRAMPROC>(GetGLProcAddress("glDeleteProgram"));
+    pfn_glDeleteShader = reinterpret_cast<PFNGLDELETESHADERPROC>(GetGLProcAddress("glDeleteShader"));
+    pfn_glDetachShader = reinterpret_cast<PFNGLDETACHSHADERPROC>(GetGLProcAddress("glDetachShader"));
+    pfn_glGetActiveAttrib = reinterpret_cast<PFNGLGETACTIVEATTRIBPROC>(GetGLProcAddress("glGetActiveAttrib"));
+    pfn_glGetActiveUniform = reinterpret_cast<PFNGLGETACTIVEUNIFORMPROC>(GetGLProcAddress("glGetActiveUniform"));
+    pfn_glGetAttachedShaders = reinterpret_cast<PFNGLGETATTACHEDSHADERSPROC>(GetGLProcAddress("glGetAttachedShaders"));
+    pfn_glGetAttribLocation = reinterpret_cast<PFNGLGETATTRIBLOCATIONPROC>(GetGLProcAddress("glGetAttribLocation"));
+    pfn_glGetProgramiv = reinterpret_cast<PFNGLGETPROGRAMIVPROC>(GetGLProcAddress("glGetProgramiv"));
+    pfn_glGetProgramInfoLog = reinterpret_cast<PFNGLGETPROGRAMINFOLOGPROC>(GetGLProcAddress("glGetProgramInfoLog"));
+    pfn_glGetShaderiv = reinterpret_cast<PFNGLGETSHADERIVPROC>(GetGLProcAddress("glGetShaderiv"));
+    pfn_glGetShaderInfoLog = reinterpret_cast<PFNGLGETSHADERINFOLOGPROC>(GetGLProcAddress("glGetShaderInfoLog"));
+    pfn_glGetShaderSource = reinterpret_cast<PFNGLGETSHADERSOURCEPROC>(GetGLProcAddress("glGetShaderSource"));
+    pfn_glGetUniformLocation = reinterpret_cast<PFNGLGETUNIFORMLOCATIONPROC>(GetGLProcAddress("glGetUniformLocation"));
+    pfn_glGetUniformfv = reinterpret_cast<PFNGLGETUNIFORMFVPROC>(GetGLProcAddress("glGetUniformfv"));
+    pfn_glGetUniformiv = reinterpret_cast<PFNGLGETUNIFORMIVPROC>(GetGLProcAddress("glGetUniformiv"));
+    pfn_glIsProgram = reinterpret_cast<PFNGLISPROGRAMPROC>(GetGLProcAddress("glIsProgram"));
+    pfn_glIsShader = reinterpret_cast<PFNGLISSHADERPROC>(GetGLProcAddress("glIsShader"));
+    pfn_glLinkProgram = reinterpret_cast<PFNGLLINKPROGRAMPROC>(GetGLProcAddress("glLinkProgram"));
+    pfn_glShaderSource = reinterpret_cast<PFNGLSHADERSOURCEPROC>(GetGLProcAddress("glShaderSource"));
+    pfn_glUseProgram = reinterpret_cast<PFNGLUSEPROGRAMPROC>(GetGLProcAddress("glUseProgram"));
+    pfn_glUniform1f = reinterpret_cast<PFNGLUNIFORM1FPROC>(GetGLProcAddress("glUniform1f"));
+    pfn_glUniform2f = reinterpret_cast<PFNGLUNIFORM2FPROC>(GetGLProcAddress("glUniform2f"));
+    pfn_glUniform3f = reinterpret_cast<PFNGLUNIFORM3FPROC>(GetGLProcAddress("glUniform3f"));
+    pfn_glUniform4f = reinterpret_cast<PFNGLUNIFORM4FPROC>(GetGLProcAddress("glUniform4f"));
+    pfn_glUniform1i = reinterpret_cast<PFNGLUNIFORM1IPROC>(GetGLProcAddress("glUniform1i"));
+    pfn_glUniform2i = reinterpret_cast<PFNGLUNIFORM2IPROC>(GetGLProcAddress("glUniform2i"));
+    pfn_glUniform3i = reinterpret_cast<PFNGLUNIFORM3IPROC>(GetGLProcAddress("glUniform3i"));
+    pfn_glUniform4i = reinterpret_cast<PFNGLUNIFORM4IPROC>(GetGLProcAddress("glUniform4i"));
+    pfn_glUniform1fv = reinterpret_cast<PFNGLUNIFORM1FVPROC>(GetGLProcAddress("glUniform1fv"));
+    pfn_glUniform2fv = reinterpret_cast<PFNGLUNIFORM2FVPROC>(GetGLProcAddress("glUniform2fv"));
+    pfn_glUniform3fv = reinterpret_cast<PFNGLUNIFORM3FVPROC>(GetGLProcAddress("glUniform3fv"));
+    pfn_glUniform4fv = reinterpret_cast<PFNGLUNIFORM4FVPROC>(GetGLProcAddress("glUniform4fv"));
+    pfn_glUniform1iv = reinterpret_cast<PFNGLUNIFORM1IVPROC>(GetGLProcAddress("glUniform1iv"));
+    pfn_glUniform2iv = reinterpret_cast<PFNGLUNIFORM2IVPROC>(GetGLProcAddress("glUniform2iv"));
+    pfn_glUniform3iv = reinterpret_cast<PFNGLUNIFORM3IVPROC>(GetGLProcAddress("glUniform3iv"));
+    pfn_glUniform4iv = reinterpret_cast<PFNGLUNIFORM4IVPROC>(GetGLProcAddress("glUniform4iv"));
+    pfn_glValidateProgram = reinterpret_cast<PFNGLVALIDATEPROGRAMPROC>(GetGLProcAddress("glValidateProgram"));
 
     if (!pfn_glAttachShader
         || !pfn_glBindAttribLocation
@@ -313,12 +325,12 @@ bool Initialize_OpenGL_2_0()
  */
 bool Initialize_OpenGL_2_1()
 {
-    pfn_glUniformMatrix2x3fv = reinterpret_cast<PFNGLUNIFORMMATRIX2X3FVPROC>(SDL_GL_GetProcAddress("glUniformMatrix2x3fv"));
-    pfn_glUniformMatrix3x2fv = reinterpret_cast<PFNGLUNIFORMMATRIX3X2FVPROC>(SDL_GL_GetProcAddress("glUniformMatrix3x2fv"));
-    pfn_glUniformMatrix2x4fv = reinterpret_cast<PFNGLUNIFORMMATRIX2X4FVPROC>(SDL_GL_GetProcAddress("glUniformMatrix2x4fv"));
-    pfn_glUniformMatrix4x2fv = reinterpret_cast<PFNGLUNIFORMMATRIX4X2FVPROC>(SDL_GL_GetProcAddress("glUniformMatrix4x2fv"));
-    pfn_glUniformMatrix3x4fv = reinterpret_cast<PFNGLUNIFORMMATRIX3X4FVPROC>(SDL_GL_GetProcAddress("glUniformMatrix3x4fv"));
-    pfn_glUniformMatrix4x3fv = reinterpret_cast<PFNGLUNIFORMMATRIX4X3FVPROC>(SDL_GL_GetProcAddress("glUniformMatrix4x3fv"));
+    pfn_glUniformMatrix2x3fv = reinterpret_cast<PFNGLUNIFORMMATRIX2X3FVPROC>(GetGLProcAddress("glUniformMatrix2x3fv"));
+    pfn_glUniformMatrix3x2fv = reinterpret_cast<PFNGLUNIFORMMATRIX3X2FVPROC>(GetGLProcAddress("glUniformMatrix3x2fv"));
+    pfn_glUniformMatrix2x4fv = reinterpret_cast<PFNGLUNIFORMMATRIX2X4FVPROC>(GetGLProcAddress("glUniformMatrix2x4fv"));
+    pfn_glUniformMatrix4x2fv = reinterpret_cast<PFNGLUNIFORMMATRIX4X2FVPROC>(GetGLProcAddress("glUniformMatrix4x2fv"));
+    pfn_glUniformMatrix3x4fv = reinterpret_cast<PFNGLUNIFORMMATRIX3X4FVPROC>(GetGLProcAddress("glUniformMatrix3x4fv"));
+    pfn_glUniformMatrix4x3fv = reinterpret_cast<PFNGLUNIFORMMATRIX4X3FVPROC>(GetGLProcAddress("glUniformMatrix4x3fv"));
 
     if (!pfn_glUniformMatrix2x3fv
         || !pfn_glUniformMatrix3x2fv
@@ -344,30 +356,30 @@ bool Initialize_OpenGL_2_1()
  */
 bool Initialize_OpenGL_3_0()
 {
-    pfn_glBindRenderbuffer = reinterpret_cast<PFNGLBINDRENDERBUFFERPROC>(SDL_GL_GetProcAddress("glBindRenderbuffer"));
-    pfn_glDeleteRenderbuffers = reinterpret_cast<PFNGLDELETERENDERBUFFERSPROC>(SDL_GL_GetProcAddress("glDeleteRenderbuffers"));
-    pfn_glGenRenderbuffers = reinterpret_cast<PFNGLGENRENDERBUFFERSPROC>(SDL_GL_GetProcAddress("glGenRenderbuffers"));
-    pfn_glIsFramebuffer = reinterpret_cast<PFNGLISFRAMEBUFFERPROC>(SDL_GL_GetProcAddress("glIsFramebuffer"));
-    pfn_glBindFramebuffer = reinterpret_cast<PFNGLBINDFRAMEBUFFERPROC>(SDL_GL_GetProcAddress("glBindFramebuffer"));
-    pfn_glDeleteFramebuffers = reinterpret_cast<PFNGLDELETEFRAMEBUFFERSPROC>(SDL_GL_GetProcAddress("glDeleteFramebuffers"));
-    pfn_glGenFramebuffers = reinterpret_cast<PFNGLGENFRAMEBUFFERSPROC>(SDL_GL_GetProcAddress("glGenFramebuffers"));
+    pfn_glBindRenderbuffer = reinterpret_cast<PFNGLBINDRENDERBUFFERPROC>(GetGLProcAddress("glBindRenderbuffer"));
+    pfn_glDeleteRenderbuffers = reinterpret_cast<PFNGLDELETERENDERBUFFERSPROC>(GetGLProcAddress("glDeleteRenderbuffers"));
+    pfn_glGenRenderbuffers = reinterpret_cast<PFNGLGENRENDERBUFFERSPROC>(GetGLProcAddress("glGenRenderbuffers"));
+    pfn_glIsFramebuffer = reinterpret_cast<PFNGLISFRAMEBUFFERPROC>(GetGLProcAddress("glIsFramebuffer"));
+    pfn_glBindFramebuffer = reinterpret_cast<PFNGLBINDFRAMEBUFFERPROC>(GetGLProcAddress("glBindFramebuffer"));
+    pfn_glDeleteFramebuffers = reinterpret_cast<PFNGLDELETEFRAMEBUFFERSPROC>(GetGLProcAddress("glDeleteFramebuffers"));
+    pfn_glGenFramebuffers = reinterpret_cast<PFNGLGENFRAMEBUFFERSPROC>(GetGLProcAddress("glGenFramebuffers"));
     pfn_glCheckFramebufferStatus =
-        reinterpret_cast<PFNGLCHECKFRAMEBUFFERSTATUSPROC>(SDL_GL_GetProcAddress("glCheckFramebufferStatus"));
+        reinterpret_cast<PFNGLCHECKFRAMEBUFFERSTATUSPROC>(GetGLProcAddress("glCheckFramebufferStatus"));
     pfn_glFramebufferTexture2D =
-        reinterpret_cast<PFNGLFRAMEBUFFERTEXTURE2DPROC>(SDL_GL_GetProcAddress("glFramebufferTexture2D"));
+        reinterpret_cast<PFNGLFRAMEBUFFERTEXTURE2DPROC>(GetGLProcAddress("glFramebufferTexture2D"));
     pfn_glFramebufferRenderbuffer =
-        reinterpret_cast<PFNGLFRAMEBUFFERRENDERBUFFERPROC>(SDL_GL_GetProcAddress("glFramebufferRenderbuffer"));
+        reinterpret_cast<PFNGLFRAMEBUFFERRENDERBUFFERPROC>(GetGLProcAddress("glFramebufferRenderbuffer"));
     pfn_glGetFramebufferAttachmentParameteriv =
         reinterpret_cast<PFNGLGETFRAMEBUFFERATTACHMENTPARAMETERIVPROC>(
-            SDL_GL_GetProcAddress("glGetFramebufferAttachmentParameteriv"));
-    pfn_glGenerateMipmap = reinterpret_cast<PFNGLGENERATEMIPMAPPROC>(SDL_GL_GetProcAddress("glGenerateMipmap"));
-    pfn_glBlitFramebuffer = reinterpret_cast<PFNGLBLITFRAMEBUFFERPROC>(SDL_GL_GetProcAddress("glBlitFramebuffer"));
+            GetGLProcAddress("glGetFramebufferAttachmentParameteriv"));
+    pfn_glGenerateMipmap = reinterpret_cast<PFNGLGENERATEMIPMAPPROC>(GetGLProcAddress("glGenerateMipmap"));
+    pfn_glBlitFramebuffer = reinterpret_cast<PFNGLBLITFRAMEBUFFERPROC>(GetGLProcAddress("glBlitFramebuffer"));
     pfn_glRenderbufferStorageMultisample =
-        reinterpret_cast<PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC>(SDL_GL_GetProcAddress("glRenderbufferStorageMultisample"));
-    pfn_glBindVertexArray = reinterpret_cast<PFNGLBINDVERTEXARRAYPROC>(SDL_GL_GetProcAddress("glBindVertexArray"));
-    pfn_glDeleteVertexArrays = reinterpret_cast<PFNGLDELETEVERTEXARRAYSPROC>(SDL_GL_GetProcAddress("glDeleteVertexArrays"));
-    pfn_glGenVertexArrays = reinterpret_cast<PFNGLGENVERTEXARRAYSPROC>(SDL_GL_GetProcAddress("glGenVertexArrays"));
-    pfn_glIsVertexArray = reinterpret_cast<PFNGLISVERTEXARRAYPROC>(SDL_GL_GetProcAddress("glIsVertexArray"));
+        reinterpret_cast<PFNGLRENDERBUFFERSTORAGEMULTISAMPLEPROC>(GetGLProcAddress("glRenderbufferStorageMultisample"));
+    pfn_glBindVertexArray = reinterpret_cast<PFNGLBINDVERTEXARRAYPROC>(GetGLProcAddress("glBindVertexArray"));
+    pfn_glDeleteVertexArrays = reinterpret_cast<PFNGLDELETEVERTEXARRAYSPROC>(GetGLProcAddress("glDeleteVertexArrays"));
+    pfn_glGenVertexArrays = reinterpret_cast<PFNGLGENVERTEXARRAYSPROC>(GetGLProcAddress("glGenVertexArrays"));
+    pfn_glIsVertexArray = reinterpret_cast<PFNGLISVERTEXARRAYPROC>(GetGLProcAddress("glIsVertexArray"));
 
     if (!pfn_glBindRenderbuffer
         || !pfn_glDeleteRenderbuffers
@@ -417,7 +429,7 @@ bool Initialize_OpenGL_3_0()
  */
 bool Initialize_OpenGL_4_2()
 {
-    pfn_glTexStorage2D = reinterpret_cast<PFNGLTEXSTORAGE2DPROC>(SDL_GL_GetProcAddress("glTexStorage2D"));
+    pfn_glTexStorage2D = reinterpret_cast<PFNGLTEXSTORAGE2DPROC>(GetGLProcAddress("glTexStorage2D"));
 
     return pfn_glTexStorage2D;
 }
@@ -429,7 +441,7 @@ bool Initialize_GL_NV_framebuffer_multisample_coverage()
 {
     pfn_glRenderbufferStorageMultisampleCoverageNV =
         reinterpret_cast<PFNGLRENDERBUFFERSTORAGEMULTISAMPLECOVERAGENVPROC>(
-            SDL_GL_GetProcAddress("glRenderbufferStorageMultisampleCoverageNV"));
+            GetGLProcAddress("glRenderbufferStorageMultisampleCoverageNV"));
 
     return pfn_glRenderbufferStorageMultisampleCoverageNV;
 }
