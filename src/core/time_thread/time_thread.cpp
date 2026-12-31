@@ -75,7 +75,28 @@ struct sTimeThread {
 // and could use any integer number as index.
 std::unordered_map<int, sTimeThread> TimeThreadsMap;
 
+// fixed time step
+bool FixedTicks{false};
+uint32_t CurrentFixedTicks{0};
+
+uint32_t GetTicks()
+{
+    return FixedTicks ? CurrentFixedTicks : SDL_GetTicks();
+}
+
 } // unnamed namespace
+
+/*
+ * Switch to fixed time step (if this is the first call), and do one step. For benchmark only.
+ */
+void vw_FixedTimeStep(uint32_t Ticks)
+{
+    if (!FixedTicks) {
+        CurrentFixedTicks = SDL_GetTicks();
+        FixedTicks = true;
+    }
+    CurrentFixedTicks += Ticks;
+}
 
 
 /*
@@ -114,7 +135,7 @@ float vw_GetTimeThread(int TimeThread)
     if (TimeThreadsMap[TimeThread].Speed != 1.0f) {
         // calculate time from "time point" (DiffGetTicks), when speed was changed last time, till now
         // FIXME static_cast, we could have an issue with float type value
-        float RealTimeThread = (static_cast<float>(SDL_GetTicks() - TimeThreadsMap[TimeThread].DiffGetTicks) *
+        float RealTimeThread = (static_cast<float>(GetTicks() - TimeThreadsMap[TimeThread].DiffGetTicks) *
                                 TimeThreadsMap[TimeThread].Speed) / 1000.0f;
         // add "previous time" from time buffer
         return RealTimeThread + TimeThreadsMap[TimeThread].Buffer;
@@ -122,7 +143,7 @@ float vw_GetTimeThread(int TimeThread)
 
     // FIXME static_cast, we could have an issue with float type value
     return TimeThreadsMap[TimeThread].Buffer +
-           static_cast<float>(SDL_GetTicks() - TimeThreadsMap[TimeThread].DiffGetTicks) / 1000.0f;
+           static_cast<float>(GetTicks() - TimeThreadsMap[TimeThread].DiffGetTicks) / 1000.0f;
 }
 
 /*
@@ -132,7 +153,7 @@ void vw_PauseTimeThreads()
 {
     for (auto &TimeThread : TimeThreadsMap) {
         if (!TimeThread.second.Paused) {
-            TimeThread.second.LastGetTicks = SDL_GetTicks();
+            TimeThread.second.LastGetTicks = GetTicks();
             TimeThread.second.Paused = true;
         }
     }
@@ -145,7 +166,7 @@ void vw_ResumeTimeThreads()
 {
     for (auto &TimeThread : TimeThreadsMap) {
         if (TimeThread.second.Paused) {
-            TimeThread.second.DiffGetTicks += SDL_GetTicks() - TimeThread.second.LastGetTicks;
+            TimeThread.second.DiffGetTicks += GetTicks() - TimeThread.second.LastGetTicks;
             TimeThread.second.Paused = false;
         }
     }
@@ -163,10 +184,10 @@ void vw_SetTimeThreadSpeed(int TimeThread, float NewSpeed)
 
     // store "previous time" in the time buffer
     // FIXME static_cast, we could have an issue with float type value
-    TimeThreadsMap[TimeThread].Buffer += (static_cast<float>(SDL_GetTicks() - TimeThreadsMap[TimeThread].DiffGetTicks) *
+    TimeThreadsMap[TimeThread].Buffer += (static_cast<float>(GetTicks() - TimeThreadsMap[TimeThread].DiffGetTicks) *
                                           TimeThreadsMap[TimeThread].Speed) / 1000.0f;
     // store "time point", when speed was changed
-    TimeThreadsMap[TimeThread].DiffGetTicks = SDL_GetTicks();
+    TimeThreadsMap[TimeThread].DiffGetTicks = GetTicks();
     TimeThreadsMap[TimeThread].Speed = NewSpeed;
 }
 

@@ -191,25 +191,31 @@ unsigned GetAudioAssetsLoadValue()
 }
 
 /*
- * Cycle with function callback on each audio asset load.
+ * Add load task for each audio asset load.
  */
-void ForEachAudioAssetLoad(std::function<void (unsigned AssetValue)> function)
+void AddAudioAssetLoadTasks(std::vector<std::function<unsigned ()>> &Tasks)
 {
     if (!vw_GetAudioStatus()) {
         return;
     }
 
     for (auto &tmpAsset : MenuSFXMap) {
-        vw_LoadSoundBuffer(tmpAsset.second.FileName);
-        function(SFXLoadValue);
+        Tasks.emplace_back([&tmpAsset] () {
+            vw_LoadSoundBuffer(tmpAsset.second.FileName);
+            return SFXLoadValue;
+        });
     }
     for (auto &tmpAsset : GameSFXMap) {
-        vw_LoadSoundBuffer(tmpAsset.second.FileName);
-        function(SFXLoadValue);
+        Tasks.emplace_back([&tmpAsset] () {
+            vw_LoadSoundBuffer(tmpAsset.second.FileName);
+            return SFXLoadValue;
+        });
     }
     for (auto &tmpAsset : VoiceMap) {
-        vw_LoadSoundBuffer(vw_GetText(tmpAsset.second.FileName, GameConfig().VoiceLanguage));
-        function(SFXLoadValue);
+        Tasks.emplace_back([&tmpAsset] () {
+            vw_LoadSoundBuffer(vw_GetText(tmpAsset.second.FileName, GameConfig().VoiceLanguage));
+            return SFXLoadValue;
+        });
     }
     CurrentLoadedVoiceAssetsLanguage = GameConfig().VoiceLanguage;
 }

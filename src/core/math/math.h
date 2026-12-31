@@ -204,6 +204,8 @@ inline bool vw_CheckFileExtension(const std::string &FileName, const std::string
  * Random number generator.
  */
 
+// Set seed, in order to have the same random numbers each time.
+void vw_RandSeed(unsigned Seed);
 // Generate random float in range [0.0f, 1.0f).
 float vw_fRand();
 // Generate random float in range [0.0f, Max) or (Max, 0.0f] in case Max is negative.
