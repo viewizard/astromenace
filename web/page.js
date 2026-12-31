@@ -194,20 +194,6 @@ function resumeAudio() {
 
 // ---------------------------------------------------------------- Canvas
 
-function toggleFullscreen() {
-	if (document.fullscreenElement)
-		document.exitFullscreen();
-	else
-		document.documentElement.requestFullscreen({ navigationUI: 'hide' })
-			.then(() => screen.orientation?.lock?.('landscape'))
-			.catch(() => {});	// not all devices can lock the orientation
-	canvas.focus();
-}
-
-if (!document.documentElement.requestFullscreen)
-	body.add('no-fullscreen');		// iPhones: use "Add to Home Screen" instead
-$('fullscreen').onclick = toggleFullscreen;
-
 let idleTimer = 0;
 function onMouseMove() {
 	body.remove('idle');
@@ -276,6 +262,7 @@ $('name').addEventListener('submit', (event) => {
 	event.preventDefault();
 	body.remove('name');
 	$('nametext').blur();
+	window.scrollTo(0, 0);			// the phone's keyboard may have moved the page
 	const text = Module.stringToNewUTF8($('nametext').value.trim());
 	Module._Web_SetText(text);
 	Module._free(text);

@@ -8,7 +8,7 @@ SPDX-License-Identifier: GPL-3.0-or-later
 	<title>AstroMenace</title>
 	<meta charset="utf-8">
 	<meta name="description" content="AstroMenace, a hardcore 3D space scroll-shooter by Viewizard, for the web">
-	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+	<meta name="viewport" content="width=device-width, height=device-height, initial-scale=1,maximum-scale=1, user-scalable=no, viewport-fit=cover">
 	<meta name="theme-color" content="#000000">
 	<meta name="mobile-web-app-capable" content="yes">
 	<meta name="apple-mobile-web-app-capable" content="yes">
@@ -20,16 +20,25 @@ SPDX-License-Identifier: GPL-3.0-or-later
 	a {
 		color: var(--accent);
 	}
+	/* Safari on phones hides its address bar only if the page can scroll: so the page is as high as the screen
+	   without the bar (100vh), and the game as high as what's visible (100dvh). Don't use a fixed body here. */
+	html {
+		height: 100vh;
+		background: black;
+	}
 	body {
 		color: #ccc;
 		font: 16px monospace;
-		background: black;
 		margin: 0;
-		overflow: hidden;
-		position: fixed;
-		inset: 0;
+		position: relative;
+		height: 100vh;
+		height: 100dvh;
 		display: flex;
 		flex-direction: column;
+	}
+	/* No scrolling by accident in a mission. */
+	body.game {
+		touch-action: none;
 	}
 	/* The game has a fixed picture size (see page.js), scaled to fit here with black bars around. */
 	#view {
@@ -53,12 +62,13 @@ SPDX-License-Identifier: GPL-3.0-or-later
 	/* Start screen, loading, errors */
 	#overlay {
 		position: absolute;
-		inset: 0;
+		inset: 0 0 auto;
+		min-height: 100%;		/* if it doesn't fit, the page scrolls */
+		box-sizing: border-box;
 		z-index: 1;
 		display: none;
 		flex-direction: column;
 		align-items: center;
-		overflow: auto;
 		padding: 20px;
 		text-align: center;
 		background: #000a;
@@ -120,22 +130,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 		overflow-wrap: anywhere;
 	}
 
-	#fullscreen {
-		position: absolute;
-		z-index: 2;
-		top: calc(8px + env(safe-area-inset-top));
-		left: calc(12px + env(safe-area-inset-left));
-		padding: 0;
-		width: 44px;
-		height: 40px;
-		opacity: .5;
-		transition: opacity .3s;
-	}
-	/* Out of the way while playing: comes back when the mouse moves, or in menus on touch screens. */
-	body.idle:not(.touch) #fullscreen, body.touch.game #fullscreen, body.no-fullscreen #fullscreen {
-		opacity: 0;
-		pointer-events: none;
-	}
 	body.idle canvas {
 		cursor: none;
 	}
@@ -286,8 +280,6 @@ SPDX-License-Identifier: GPL-3.0-or-later
 		<input id="nametext" maxlength="40" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Pilot's name">
 		<button>OK</button>
 	</form>
-
-	<button id="fullscreen" title="Fullscreen">⛶</button>
 
 	<div id="overlay">
 		<div id="start">
