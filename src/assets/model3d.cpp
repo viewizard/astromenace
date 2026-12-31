@@ -261,9 +261,9 @@ unsigned GetModel3DAssetsLoadValue()
 }
 
 /*
- * Cycle with function callback on each model3d asset load.
+ * Add load task for each model3d asset load.
  */
-void ForEachModel3DAssetLoad(std::function<void (unsigned AssetValue)> function)
+void AddModel3DAssetLoadTasks(std::vector<std::function<unsigned ()>> &Tasks)
 {
 #ifndef NDEBUG
     {
@@ -281,16 +281,18 @@ void ForEachModel3DAssetLoad(std::function<void (unsigned AssetValue)> function)
 #endif // NDEBUG
 
     for (auto &tmpAsset : Model3DMap) {
-        tmpAsset.second.PreloadedModel3D =
-            vw_LoadModel3D(tmpAsset.second.Model3DFile,
-                           tmpAsset.second.TriangleSizeLimit,
-                           tmpAsset.second.NeedTangentAndBinormal && GameConfig().UseGLSL120);
-        function(Model3DLoadValue);
+        Tasks.emplace_back([&tmpAsset] () {
+            tmpAsset.second.PreloadedModel3D =
+                vw_LoadModel3D(tmpAsset.second.Model3DFile,
+                               tmpAsset.second.TriangleSizeLimit,
+                               tmpAsset.second.NeedTangentAndBinormal && GameConfig().UseGLSL120);
+            return Model3DLoadValue;
+        });
     }
 }
 
 /*
- * Get preloaded model3d asset (preloaded by ForEachModel3DAssetLoad() call).
+ * Get preloaded model3d asset (preloaded by LoadAllGameAssetsStep() call).
  */
 std::weak_ptr<sModel3D> GetPreloadedModel3DAsset(unsigned FileNameHash)
 {

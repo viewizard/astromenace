@@ -126,6 +126,7 @@ void Loop_Proc()
     }
     CurrentActiveMenuElement = 0;
 
+#ifndef __EMSCRIPTEN__ // browser care about this
     // make screenshot and save it as BMP file at Desktop
     if (vw_GetKeyStatus(SDLK_PRINTSCREEN) || vw_GetKeyStatus(SDLK_F12)) {
         std::time_t RawTime = std::time(nullptr);
@@ -136,6 +137,7 @@ void Loop_Proc()
         vw_SetKeyReleased(SDLK_PRINTSCREEN);
         vw_SetKeyReleased(SDLK_F12);
     }
+#endif // __EMSCRIPTEN__
 
     if (MenuStatus == eMenuStatus::GAME) {
         // change weapon panel's view

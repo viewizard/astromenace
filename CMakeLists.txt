@@ -27,6 +27,13 @@ ENDIF(MINGW)
 # project name
 PROJECT(AstroMenace)
 
+# without build type we have no optimization at all, make sure this is what user really need
+GET_PROPERTY(IS_MULTI_CONFIG GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
+IF(NOT CMAKE_BUILD_TYPE AND NOT IS_MULTI_CONFIG)
+    MESSAGE(STATUS "Build type is not set, use Release")
+    SET(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
+ENDIF()
+
 IF(CMAKE_HOST_WIN32)
     # at this moment, only MinGW supported for Windows build
     SET(MINGW 1)
@@ -37,8 +44,22 @@ ELSEIF(CMAKE_HOST_UNIX)
     SET(LINUX 1)
 ENDIF()
 
-
-IF(MINGW)
+# Web build, all libs are Emscripten ports, see web/build.sh
+IF(EMSCRIPTEN)
+    # should be created by native build
+    SET(DONTCREATEVFS 1)
+    SET(WEB_PORTS "-sUSE_SDL=2 -sUSE_FREETYPE=1 -sUSE_OGG=1 -sUSE_VORBIS=1")
+    SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} ${WEB_PORTS}")
+    SET(CMAKE_EXE_LINKER_FLAGS "${CMAKE_EXE_LINKER_FLAGS} ${WEB_PORTS} -lopenal \
+        -sMIN_WEBGL_VERSION=2 -sMAX_WEBGL_VERSION=2 \
+        -sENVIRONMENT=web -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=268435456 -sSTACK_SIZE=1048576 \
+        -sEXPORTED_RUNTIME_METHODS=FS_createDataFile,stringToNewUTF8 -sEXPORTED_FUNCTIONS=_main,_malloc,_free -sFORCE_FILESYSTEM=1 \
+        --embed-file ${PROJECT_SOURCE_DIR}/web/glsl@/glsl_es")
+    SET(CMAKE_CXX_FLAGS_RELEASE "-O3 -flto -DNDEBUG")
+    SET(CMAKE_EXE_LINKER_FLAGS_RELEASE "-O3 -flto --closure 1")
+    SET(CMAKE_CXX_FLAGS_DEBUG "-O1 -g")
+    SET(CMAKE_EXE_LINKER_FLAGS_DEBUG "-O1 -g -sASSERTIONS=2")
+ELSEIF(MINGW)
     # provide deps location with -DDEPS_PATH=path
     # all libs must be in 'lib' folder
     # all headers must be in 'include' folder
@@ -55,7 +76,7 @@ IF(MINGW)
                        ${DEPS_PATH}/lib/libfreetype.dll.a")
     INCLUDE_DIRECTORIES(SYSTEM "${DEPS_PATH}/include/")
     INCLUDE_DIRECTORIES(SYSTEM "${DEPS_PATH}/include/freetype2")
-ELSE(MINGW)
+ELSE()
     # libSDL2 (./share/cmake/FindSDL2.cmake)
 
     SET(CMAKE_MODULE_PATH ${PROJECT_SOURCE_DIR}/share/cmake)
@@ -166,7 +187,7 @@ ELSE(MINGW)
     ELSE(FREETYPE_FOUND)
         MESSAGE(FATAL_ERROR "freetype not found")
     ENDIF(FREETYPE_FOUND)
-ENDIF(MINGW)
+ENDIF()
 
 
 # Use C++11.
@@ -175,10 +196,10 @@ SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-exceptions")
 SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fno-rtti")
 
 # GNU sanitizers don't support Windows OS.
-IF(NOT MINGW)
+IF(NOT MINGW AND NOT EMSCRIPTEN)
     SET(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} -fsanitize=address")
     SET(CMAKE_EXE_LINKER_FLAGS_DEBUG "${CMAKE_EXE_LINKER_FLAGS_DEBUG} -fsanitize=address")
-ENDIF(NOT MINGW)
+ENDIF()
 
 # Warnings
 SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wnon-virtual-dtor")
@@ -241,6 +262,10 @@ ELSE(MINGW)
     ADD_EXECUTABLE(astromenace ${astromenace_SRCS})
 ENDIF(MINGW)
 TARGET_LINK_LIBRARIES(astromenace ${ALL_LIBRARIES})
+IF(EMSCRIPTEN)
+    FILE(GLOB astromenace_WEB_GLSL ${PROJECT_SOURCE_DIR}/web/glsl/*)
+    SET_TARGET_PROPERTIES(astromenace PROPERTIES LINK_DEPENDS "${astromenace_WEB_GLSL}")
+ENDIF(EMSCRIPTEN)
 
 
 # generate game data file (gamedata.vfs)

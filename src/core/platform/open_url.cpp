@@ -32,7 +32,9 @@
 #endif // __unix
 
 #include "../base.h"
-#ifdef __unix
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#elif defined(__unix)
 #include <unistd.h>
 #include <sys/wait.h>
 #endif // __unix
@@ -53,7 +55,10 @@ bool vw_OpenWebsiteURL(const std::string &WebsiteURL)
         return false;
     }
 
-#ifdef __unix
+#ifdef __EMSCRIPTEN__
+    EM_ASM({ window.open(UTF8ToString($0), "_blank", "noopener"); }, WebsiteURL.c_str());
+    return true;
+#elif defined(__unix)
     // we might have a blocked process issue with our fork, in order to
     // avoid this issue, we exec xdg-open in second fork (double-fork)
     pid_t pid1 = fork();

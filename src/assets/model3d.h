@@ -38,9 +38,9 @@ namespace astromenace {
 
 // Get all model3d assets load value.
 unsigned GetModel3DAssetsLoadValue();
-// Cycle with function callback on each model3d asset load.
-void ForEachModel3DAssetLoad(std::function<void (unsigned AssetValue)> function);
-// Get preloaded model3d asset (preloaded by ForEachModel3DAssetLoad() call).
+// Add load task for each model3d asset load.
+void AddModel3DAssetLoadTasks(std::vector<std::function<unsigned ()>> &Tasks);
+// Get preloaded model3d asset (preloaded by LoadAllGameAssetsStep() call).
 std::weak_ptr<sModel3D> GetPreloadedModel3DAsset(unsigned FileNameHash);
 
 } // astromenace namespace

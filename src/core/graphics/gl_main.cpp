@@ -155,6 +155,13 @@ bool vw_CreateOpenGLContext(int VSync)
         return false;
     }
 
+#ifdef __EMSCRIPTEN__
+    // WebGL 2
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_ES);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 3);
+    SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 0);
+#endif // __EMSCRIPTEN__
+
     GLContext = SDL_GL_CreateContext(SDLWindow);
 
     if (!GLContext) {
@@ -163,9 +170,14 @@ bool vw_CreateOpenGLContext(int VSync)
         return false;
     }
 
+#ifdef __EMSCRIPTEN__
+    (void)VSync; // browser care about this
+    gles::Reset();
+#else
     if (SDL_GL_SetSwapInterval(VSync) == -1) {
         std::cerr << __func__ << "(): " << "SDL_GL_SetSwapInterval() failed: " << SDL_GetError() << "\n";
     }
+#endif // __EMSCRIPTEN__
 
     DevCaps.OpenGLmajorVersion = 1;
     DevCaps.OpenGLminorVersion = 0;
@@ -188,6 +200,10 @@ bool vw_CreateOpenGLContext(int VSync)
     DevCaps.ARB_texture_non_power_of_two = ExtensionSupported("GL_ARB_texture_non_power_of_two");
     DevCaps.SGIS_generate_mipmap = ExtensionSupported("GL_SGIS_generate_mipmap");
 
+#ifdef __EMSCRIPTEN__
+    DevCaps.ARB_texture_non_power_of_two = true; // part of WebGL 2
+#endif // __EMSCRIPTEN__
+
     if (ExtensionSupported("GL_EXT_texture_filter_anisotropic")) {
         glGetIntegerv(GL_MAX_TEXTURE_MAX_ANISOTROPY_EXT, &DevCaps.MaxAnisotropyLevel);
         std::cout << "Max anisotropy: " << DevCaps.MaxAnisotropyLevel << "\n";
@@ -208,6 +224,7 @@ bool vw_CreateOpenGLContext(int VSync)
     std::cout << "Max lights: " << DevCaps.MaxActiveLights << "\n";
 
     // since we support FBO, should check supported samples
+    DevCaps.MultisampleCoverageModes.clear();
     if (DevCaps.OpenGL_3_0_supported) {
         int MaxSamples{0};
         glGetIntegerv(GL_MAX_SAMPLES_EXT, &MaxSamples);

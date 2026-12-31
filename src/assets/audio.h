@@ -119,8 +119,8 @@ enum class eMusicTheme {
 
 // Get all audio assets load value.
 unsigned GetAudioAssetsLoadValue();
-// Cycle with function callback on each audio asset load.
-void ForEachAudioAssetLoad(std::function<void (unsigned AssetValue)> function);
+// Add load task for each audio asset load.
+void AddAudioAssetLoadTasks(std::vector<std::function<unsigned ()>> &Tasks);
 // Reload voice assets for new language.
 void ReloadVoiceAssets();
 // Play menu sfx (2D).

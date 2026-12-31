@@ -167,6 +167,13 @@ void vw_Draw3D(ePrimitiveType mode, GLsizei count, int DataFormat, GLvoid *Verte
         if (!IndexBO || !vw_DevCaps().OpenGL_1_5_supported) {
             indices = IndexArray;
         }
+#ifdef __EMSCRIPTEN__
+        // vertices without buffer object are used with index buffer for text only,
+        // where each 4 vertices (2 triangles) are drawn by 6 indices
+        if (!VertexBO) {
+            gles::SetClientVertexCount(count / 6 * 4);
+        }
+#endif // __EMSCRIPTEN__
         glDrawElements(static_cast<GLenum>(mode), count, GL_UNSIGNED_INT, indices + RangeStart);
     } else {
         glDrawArrays(static_cast<GLenum>(mode), RangeStart, count);

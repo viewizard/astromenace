@@ -36,6 +36,9 @@ namespace astromenace {
 
 // Load all game assets.
 void LoadAllGameAssets();
+// Do the next step of assets loading, should be called until it return true (all assets loaded).
+// Each step draw one frame, and load assets until time budget (in ticks) is exhausted.
+bool LoadAllGameAssetsStep(uint32_t TicksBudget);
 
 } // astromenace namespace
 } // viewizard namespace

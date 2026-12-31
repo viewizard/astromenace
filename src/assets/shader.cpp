@@ -39,11 +39,18 @@ struct sShaderMetadata {
     std::string FragmentShaderFileName;
 };
 
+#ifdef __EMSCRIPTEN__
+// GLSL ES 3.00 shaders, embedded into binary (see web/glsl folder)
+#define GLSL_PATH "/glsl_es/"
+#else
+#define GLSL_PATH "glsl/"
+#endif // __EMSCRIPTEN__
+
 const std::vector<sShaderMetadata> ShaderArray{
-    {"ParticleSystem",          "glsl/particle.vert",           "glsl/particle.frag"},
-    {"PerPixelLight",           "glsl/light.vert",              "glsl/light.frag"},
-    {"PerPixelLight_ShadowMap", "glsl/light_shadowmap.vert",    "glsl/light_shadowmap.frag"},
-    {"PerPixelLight_Explosion", "glsl/light_explosion.vert",    "glsl/light_explosion.frag"},
+    {"ParticleSystem", GLSL_PATH "particle.vert", GLSL_PATH "particle.frag"},
+    {"PerPixelLight", GLSL_PATH "light.vert", GLSL_PATH "light.frag"},
+    {"PerPixelLight_ShadowMap", GLSL_PATH "light_shadowmap.vert", GLSL_PATH "light_shadowmap.frag"},
+    {"PerPixelLight_Explosion", GLSL_PATH "light_explosion.vert", GLSL_PATH "light_explosion.frag"},
 };
 
 } // unnamed namespace

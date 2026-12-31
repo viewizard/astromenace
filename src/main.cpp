@@ -27,12 +27,11 @@
 
 // TODO revised shutdown/release resources code (implement hooks with dependencies list on init?)
 
-// FIXME after switch to OpenGL 2.1 (? v1.5), remove goto statement from main()
-
 #include "core/core.h"
 #include "config/config.h"
 #include "build_config.h"
 #include "ui/font.h"
+#include "command.h"
 #include "ui/cursor.h"
 #include "ui/game_speed.h"
 #include "assets/audio.h"
@@ -44,7 +43,12 @@
 #include "game.h" // FIXME "game.h" should be replaced by individual headers
 #include "SDL2/SDL.h"
 #include <algorithm>
+#include <chrono>
 #include <string.h>
+#ifdef __EMSCRIPTEN__
+#include <emscripten.h>
+#include "platform/web.h"
+#endif // __EMSCRIPTEN__
 
 // NOTE switch to nested namespace definition (namespace A::B::C { ... }) (since C++17)
 namespace viewizard {
@@ -54,6 +58,16 @@ namespace {
 
 bool NeedQuitFromLoop{false};
 bool NeedRecreateWindow{false};
+bool NeedPause{false};
+bool FirstStart{false};
+bool NeedShowSystemCursor{false};
+bool NeedBench{false};
+
+#ifdef __EMSCRIPTEN__
+// canvas size and device type, provided by page
+sViewSize CanvasSize{1280, 720};
+bool MobileDevice{false};
+#endif // __EMSCRIPTEN__
 
 } // unnamed namespace
 
@@ -78,8 +92,17 @@ void RecreateGameWindow()
 /*
  * Initial setup on first start and video configuration check.
  */
-static bool VideoConfig(bool FirstStart)
+static bool VideoConfig()
 {
+#ifdef __EMSCRIPTEN__
+    // canvas size is under page control
+    ChangeGameConfig().DisplayIndex = 0;
+    ChangeGameConfig().Width = CanvasSize.Width;
+    ChangeGameConfig().Height = CanvasSize.Height;
+    ChangeGameConfig().Fullscreen = false;
+    return true;
+#endif // __EMSCRIPTEN__
+
     // prevent out of range index usage
     if (GameConfig().DisplayIndex) {
         int tmpDisplaysCount = SDL_GetNumVideoDisplays();
@@ -139,7 +162,7 @@ static bool VideoConfig(bool FirstStart)
 /*
  * Check config settings and OpenGL capabilities.
  */
-static bool CheckOpenGLCapabilities(bool FirstStart)
+static bool CheckOpenGLCapabilities()
 {
     // hardware must support multitextures (OpenGL 1.3)
     if (!vw_DevCaps().OpenGL_1_3_supported) {
@@ -153,11 +176,25 @@ static bool CheckOpenGLCapabilities(bool FirstStart)
         return false;
     }
 
+    bool UsePresets{FirstStart};
 // use minimal (default) settings for ARM, since we can't detect real performance
 #if defined(__arm__) || defined(__arm64__) || defined(__aarch64__)
-    FirstStart = false;
+    UsePresets = false;
 #endif
-    if (FirstStart) {
+#ifdef __EMSCRIPTEN__
+    // we have shaders for sure (and don't have fixed-function lighting)
+    ChangeGameConfig().UseGLSL120 = true;
+    if (FirstStart && MobileDevice) {
+        UsePresets = false;
+        ChangeGameConfig().ShadowMap = 0;
+        ChangeGameConfig().MSAA = 0;
+        ChangeGameConfig().CSAA = 0;
+        ChangeGameConfig().AnisotropyLevel = 1;
+        ChangeGameConfig().MaxPointLights = 3;
+        ChangeGameConfig().VisualEffectsQuality = 1; // inverted (0 - all effects, 2 - minimum effects)
+    }
+#endif // __EMSCRIPTEN__
+    if (UsePresets) {
         if (vw_DevCaps().OpenGL_3_0_supported) {
             ChangeGameConfig().UseGLSL120 = true;
             ChangeGameConfig().ShadowMap = 1;
@@ -241,133 +278,392 @@ static void LogGameAndLibsVersion()
 }
 
 /*
+ * Care about all system events.
+ */
+static void ProcessEvents()
+{
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+        switch (event.type) {
+        case SDL_QUIT: // close window by ALT+F4 or click on window's 'close' button
+            if (MenuStatus == eMenuStatus::GAME) {
+                SetCurrentDialogBox(eDialogBox::QuitNoSave);
+            } else {
+                SetCurrentDialogBox(eDialogBox::QuitFromGame);
+            }
+            break;
+
+        case SDL_MOUSEMOTION:
+            vw_SetMousePos(event.motion.x, event.motion.y);
+            // in case we have mouse movement, reset keyboard selected menu element
+            CurrentKeyboardSelectMenuElement = 0;
+            break;
+        case SDL_MOUSEWHEEL:
+            vw_ChangeWheelStatus(-event.wheel.y);
+            break;
+        case SDL_MOUSEBUTTONDOWN:
+            vw_SetMouseButtonStatus(event.button.button, true);
+            if (event.button.button == SDL_BUTTON_LEFT) {
+                vw_SetMouseLeftClick(true);
+            }
+            if (event.button.button == SDL_BUTTON_RIGHT) {
+                vw_SetMouseRightClick(true);
+            }
+            if (event.button.clicks == 2 && event.button.button == SDL_BUTTON_LEFT) { // double click
+                vw_SetMouseLeftDoubleClick(true);
+            }
+#ifdef __EMSCRIPTEN__
+            // both events for a quick tap could be already in the queue,
+            // make sure, that we have at least one frame with pressed button
+            return;
+#endif // __EMSCRIPTEN__
+            break;
+        case SDL_MOUSEBUTTONUP:
+            vw_SetMouseButtonStatus(event.button.button, false);
+            if (event.button.button == SDL_BUTTON_LEFT) {
+                vw_SetMouseLeftClick(false);
+            }
+            if (event.button.button == SDL_BUTTON_RIGHT) {
+                vw_SetMouseRightClick(false);
+            }
+            if (event.button.clicks == 2 && event.button.button == SDL_BUTTON_LEFT) { // double click
+                vw_SetMouseLeftDoubleClick(false);
+            }
+            break;
+
+        case SDL_JOYBUTTONDOWN:
+            // only events from opened joystick could be here, no checks are needed
+            vw_SetMouseLeftClick(true);
+            SetJoystickButton(event.jbutton.button, true);
+            break;
+        case SDL_JOYBUTTONUP:
+            // only events from opened joystick could be here, no checks are needed
+            vw_SetMouseLeftClick(false);
+            SetJoystickButton(event.jbutton.button, false);
+            break;
+        case SDL_JOYDEVICEADDED:
+        case SDL_JOYDEVICEREMOVED:
+            JoystickInit(vw_GetTimeThread(0));
+            break;
+
+        case SDL_WINDOWEVENT:
+            switch (event.window.event) {
+            case SDL_WINDOWEVENT_FOCUS_LOST:
+            case SDL_WINDOWEVENT_MINIMIZED:
+                NeedPause = true;
+                break;
+            case SDL_WINDOWEVENT_FOCUS_GAINED:
+            case SDL_WINDOWEVENT_RESTORED:
+                NeedPause = false;
+                break;
+            }
+            break;
+
+        case SDL_KEYDOWN:
+            vw_KeyStatusUpdate(event.key.keysym.sym, true);
+            break;
+
+        case SDL_KEYUP:
+            vw_KeyStatusUpdate(event.key.keysym.sym, false);
+            break;
+
+        case SDL_TEXTINPUT:
+            // convert utf8 to utf32, that we need for taping
+            vw_SetCurrentUnicodeChar(event.text.text);
+#ifndef NDEBUG
+            std::cout << "TextInput, Unicode: " << event.text.text << "\n";
+#endif // NDEBUG
+            break;
+
+        default:
+            break;
+        }
+    }
+}
+
+/*
+ * Benchmark, should be called before each frame.
+ * Play the beginning of the second mission without player's actions. Since time step and random
+ * numbers are fixed, we have the same frames each time.
+ */
+static void Bench()
+{
+    constexpr unsigned WarmUpFrames{60};
+    constexpr unsigned Frames{450};
+    constexpr uint32_t TimeStep{33};
+    static unsigned Frame{0};
+    static std::vector<float> FrameTimes{}; // ms
+    static std::chrono::steady_clock::time_point LastTime{};
+
+    if (!Frame) {
+        vw_RandSeed(1);
+        // don't touch player's profiles
+        CurrentProfile = 0;
+        CurrentMission = 1;
+        ChangeGameConfig().Profile[CurrentProfile] = sPilotProfile{};
+        ChangeGameConfig().Profile[CurrentProfile].EnemyWeaponPenalty = 3; // easy
+        cCommand::GetInstance().Set(eCommand::SWITCH_FROM_MENU_TO_GAME);
+        cCommand::GetInstance().Proceed();
+    }
+
+    auto CurrentTime = std::chrono::steady_clock::now();
+    if (Frame > WarmUpFrames) {
+        FrameTimes.emplace_back(std::chrono::duration<float, std::milli>(CurrentTime - LastTime).count());
+    }
+    LastTime = CurrentTime;
+    Frame++;
+    vw_FixedTimeStep(TimeStep);
+
+    if (FrameTimes.size() < Frames) {
+        return;
+    }
+
+    float Sum{0.0f};
+    for (auto Time : FrameTimes) {
+        Sum += Time;
+    }
+    std::sort(FrameTimes.begin(), FrameTimes.end());
+    std::cout << "Benchmark: average " << Sum / Frames << " ms, 95th percentile "
+              << FrameTimes[Frames * 95 / 100] << " ms, " << 1000.0f * Frames / Sum << " fps\n";
+    NeedQuitFromLoop = true;
+}
+
+/*
+ * One game's frame.
+ */
+static void Frame()
+{
+    if (NeedBench) {
+        Bench();
+    }
+    JoystickEmulateMouseMovement(vw_GetTimeThread(0));
+    Loop_Proc();
+    AudioLoop();
+}
+
+/*
+ * Turn off music and show game menu, so, player don't lose anything during pause.
+ */
+static void PrepareToPause()
+{
+    // turn off music
+    if (vw_IsAnyMusicPlaying()) {
+        vw_ReleaseAllMusic();
+    }
+
+    // pause, so, player don't lose anything
+    if ((MenuStatus == eMenuStatus::GAME) && (GameContentTransp < 1.0f)) {
+        NeedShowGameMenu = true;
+        NeedHideGameMenu = false;
+        GameContentTransp = 1.0f;
+        cGameSpeed::GetInstance().SetThreadSpeed(0.0f);
+        SetShowGameCursor(true);
+    }
+}
+
+#ifndef __EMSCRIPTEN__
+/*
  * Main loop.
  */
 static void Loop()
 {
-    NeedQuitFromLoop = false;
-    NeedRecreateWindow = false;
-    bool NeedPause{false};
-
     while (!NeedQuitFromLoop) {
-        SDL_Event event;
-        while (SDL_PollEvent(&event)) {
-            switch (event.type) {
-            case SDL_QUIT: // close window by ALT+F4 or click on window's 'close' button
-                if (MenuStatus == eMenuStatus::GAME) {
-                    SetCurrentDialogBox(eDialogBox::QuitNoSave);
-                } else {
-                    SetCurrentDialogBox(eDialogBox::QuitFromGame);
-                }
-                break;
-
-            case SDL_MOUSEMOTION:
-                vw_SetMousePos(event.motion.x, event.motion.y);
-                // in case we have mouse movement, reset keyboard selected menu element
-                CurrentKeyboardSelectMenuElement = 0;
-                break;
-            case SDL_MOUSEWHEEL:
-                vw_ChangeWheelStatus(-event.wheel.y);
-                break;
-            case SDL_MOUSEBUTTONDOWN:
-                vw_SetMouseButtonStatus(event.button.button, true);
-                if (event.button.button == SDL_BUTTON_LEFT) {
-                    vw_SetMouseLeftClick(true);
-                }
-                if (event.button.button == SDL_BUTTON_RIGHT) {
-                    vw_SetMouseRightClick(true);
-                }
-                if (event.button.clicks == 2 && event.button.button == SDL_BUTTON_LEFT) { // double click
-                    vw_SetMouseLeftDoubleClick(true);
-                }
-                break;
-            case SDL_MOUSEBUTTONUP:
-                vw_SetMouseButtonStatus(event.button.button, false);
-                if (event.button.button == SDL_BUTTON_LEFT) {
-                    vw_SetMouseLeftClick(false);
-                }
-                if (event.button.button == SDL_BUTTON_RIGHT) {
-                    vw_SetMouseRightClick(false);
-                }
-                if (event.button.clicks == 2 && event.button.button == SDL_BUTTON_LEFT) { // double click
-                    vw_SetMouseLeftDoubleClick(false);
-                }
-                break;
-
-            case SDL_JOYBUTTONDOWN:
-                // only events from opened joystick could be here, no checks are needed
-                vw_SetMouseLeftClick(true);
-                SetJoystickButton(event.jbutton.button, true);
-                break;
-            case SDL_JOYBUTTONUP:
-                // only events from opened joystick could be here, no checks are needed
-                vw_SetMouseLeftClick(false);
-                SetJoystickButton(event.jbutton.button, false);
-                break;
-            case SDL_JOYDEVICEADDED:
-            case SDL_JOYDEVICEREMOVED:
-                JoystickInit(vw_GetTimeThread(0));
-                break;
-
-            case SDL_WINDOWEVENT:
-                switch (event.window.event) {
-                case SDL_WINDOWEVENT_FOCUS_LOST:
-                case SDL_WINDOWEVENT_MINIMIZED:
-                    NeedPause = true;
-                    break;
-                case SDL_WINDOWEVENT_FOCUS_GAINED:
-                case SDL_WINDOWEVENT_RESTORED:
-                    NeedPause = false;
-                    break;
-                }
-                break;
-
-            case SDL_KEYDOWN:
-                vw_KeyStatusUpdate(event.key.keysym.sym, true);
-                break;
-
-            case SDL_KEYUP:
-                vw_KeyStatusUpdate(event.key.keysym.sym, false);
-                break;
-
-            case SDL_TEXTINPUT:
-                // convert utf8 to utf32, that we need for taping
-                vw_SetCurrentUnicodeChar(event.text.text);
-#ifndef NDEBUG
-                std::cout << "TextInput, Unicode: " << event.text.text << "\n";
-#endif // NDEBUG
-                break;
-
-            default:
-                break;
-            }
-        }
+        ProcessEvents();
 
         if (!NeedPause) {
-            JoystickEmulateMouseMovement(vw_GetTimeThread(0));
-            Loop_Proc();
-            AudioLoop();
+            Frame();
         } else {
-            // turn off music
-            if (vw_IsAnyMusicPlaying()) {
-                vw_ReleaseAllMusic();
-            }
-
-            // pause, so, player don't lose anything
-            if ((MenuStatus == eMenuStatus::GAME) && (GameContentTransp < 1.0f)) {
-                NeedShowGameMenu = true;
-                NeedHideGameMenu = false;
-                GameContentTransp = 1.0f;
-                cGameSpeed::GetInstance().SetThreadSpeed(0.0f);
-                SetShowGameCursor(true);
-            }
-
+            PrepareToPause();
             vw_PauseTimeThreads();
             SDL_WaitEvent(nullptr);
             vw_ResumeTimeThreads();
         }
     }
 }
+#endif // __EMSCRIPTEN__
+
+/*
+ * Create game's window and OpenGL context.
+ */
+static bool OpenGameWindow()
+{
+    if (!vw_CreateWindow("AstroMenace", GameConfig().Width, GameConfig().Height,
+                         GameConfig().Fullscreen, GameConfig().DisplayIndex)
+        || !vw_CreateOpenGLContext(GameConfig().VSync)) {
+        return false;
+    }
+    return true;
+}
+
+/*
+ * Prepare all, that we need for assets loading.
+ */
+static void PrepareToLoadAssets()
+{
+    vw_InitOpenGLStuff(GameConfig().Width, GameConfig().Height, &ChangeGameConfig().MSAA, &ChangeGameConfig().CSAA);
+
+    ConfigVirtualInternalResolution();
+
+    GenerateFonts(); // should be called after vw_InitText() and InitFont()
+
+    PlayMusicTheme(eMusicTheme::MENU, 4000, 4000);
+}
+
+/*
+ * Start game from main menu. Should be called after assets loading.
+ */
+static void StartGame()
+{
+    // since during assets loading we may have an issue with shaders, check ShadowMap
+    if (!GameConfig().UseGLSL120) {
+        ChangeGameConfig().ShadowMap = 0;
+    }
+    // VisualEffectsQuality is inverted (0 - all effects, 2 - minimum effects)
+    // should be called after assets loading (shaders loading and initialization)
+    vw_InitParticleSystems(GameConfig().UseGLSL120, GameConfig().VisualEffectsQuality + 1.0f);
+    if (GameConfig().UseGLSL120) {
+        SetupObject3DShaders(); // should be called after assets loading
+    }
+
+    CursorInit(NeedShowSystemCursor); // should be called after vw_InitTimeThread(0) and assets loading
+    InitMenu(eMenuStatus::MAIN_MENU);
+
+    NeedQuitFromLoop = false;
+    NeedRecreateWindow = false;
+    NeedPause = false;
+}
+
+/*
+ * Release all assets and save config.
+ */
+static void StopGame()
+{
+    CursorRelease();
+    DestroyInfoObject();
+    WorkshopDestroyData();
+
+    ReleaseAllObject3D();
+    vw_ReleaseAllModel3D();
+    vw_ReleaseAllParticleSystems2D();
+    vw_ReleaseAllParticleSystems();
+    vw_ReleaseAllLights();
+
+    vw_ReleaseAllFontChars();
+    vw_ReleaseAllTextures();
+    ShadowMap_Release();
+
+    // gl stuff -> gl context -> window
+    vw_ReleaseOpenGLStuff();
+#ifndef __EMSCRIPTEN__ // canvas can't have more than one context, so, we use the same one all the time
+    vw_DeleteOpenGLContext();
+    vw_DestroyWindow();
+#endif // __EMSCRIPTEN__
+
+    // important, save config before game's window recreate
+    SaveXMLConfigFile();
+
+    if (NeedRecreateWindow) {
+        // if we change options during game mission with game restart, care about dialogs reset
+        InitDialogBoxes();
+        vw_ResetMouseButtons();
+        FirstStart = false;
+    }
+}
+
+/*
+ * Shutdown all subsystems.
+ */
+static void Shutdown()
+{
+    vw_DeleteOpenGLContext();
+    vw_DestroyWindow();
+    vw_ShutdownFont();
+    vw_ReleaseText();
+    vw_ShutdownAudio();
+    vw_ShutdownVFS();
+    JoystickClose();
+    vw_ReleaseAllTimeThread();
+    SDL_Quit();
+}
+
+#ifdef __EMSCRIPTEN__
+bool Loading{true};
+bool Paused{false};
+
+/*
+ * Browser will not call us any more until page is visible again, and could close page without notice.
+ */
+extern "C" EMSCRIPTEN_KEEPALIVE void Web_PageHidden()
+{
+    if (Loading) {
+        return;
+    }
+
+    if (!Paused) {
+        Paused = true;
+        PrepareToPause();
+        vw_PauseTimeThreads();
+    }
+    // mission results are stored in profile on mission complete only,
+    // so, we are safe to save profiles during mission
+    SaveXMLConfigFile();
+}
+
+/*
+ * Main loop for web, called by browser for each frame.
+ */
+static void WebLoop()
+{
+    WebSetLayout((!Loading && MenuStatus == eMenuStatus::GAME && !isDialogBoxDrawing() && GameContentTransp < 0.5f)
+                 ? eWebLayout::GAME : eWebLayout::MENU);
+
+    if (Loading) {
+        // leave some time for browser, in order to have smooth progress bar and music
+        constexpr uint32_t LoadTicksBudget{12};
+        if (LoadAllGameAssetsStep(LoadTicksBudget)) {
+            StartGame();
+            Loading = false;
+        }
+        AudioLoop();
+        return;
+    }
+
+    ProcessEvents();
+
+    if (NeedPause != Paused) {
+        Paused = NeedPause;
+        if (Paused) {
+            PrepareToPause();
+            vw_PauseTimeThreads();
+        } else {
+            vw_ResumeTimeThreads();
+        }
+    }
+    if (!Paused) {
+        Frame();
+    }
+
+    if (!NeedQuitFromLoop) {
+        return;
+    }
+
+    if (Paused) {
+        Paused = false;
+        vw_ResumeTimeThreads();
+    }
+    StopGame();
+    if (NeedRecreateWindow) {
+        CheckOpenGLCapabilities();
+        PrepareToLoadAssets();
+        Loading = true;
+        return;
+    }
+
+    emscripten_cancel_main_loop();
+    Shutdown();
+    WebGameEnded();
+}
+#endif // __EMSCRIPTEN__
 
 } // astromenace namespace
 } // viewizard namespace
@@ -380,7 +676,6 @@ int main(int argc, char *argv[])
     using namespace viewizard;
     using namespace viewizard::astromenace;
 
-    bool NeedShowSystemCursor{false};
     bool NeedResetConfig{false};
     bool NeedPack{false};
 
@@ -392,6 +687,7 @@ int main(int argc, char *argv[])
                       << "--rawdata=/folder - folder with raw data for gamedata.vfs;\n"
                       << "--pack - pack data to gamedata.vfs file;\n"
                       << "--mouse - launch the game without system cursor hiding;\n"
+                      << "--bench - show frame time of the game, nothing will be saved;\n"
                       << "--reset-config - reset all settings except Pilot Profiles;\n"
                       << "--help - info about all game launch options.\n";
             return 0;
@@ -417,9 +713,30 @@ int main(int argc, char *argv[])
             continue;
         }
 
+        if (!strcmp(argv[i], "--bench")) {
+            NeedBench = true;
+            continue;
+        }
+
         if (!strcmp(argv[i], "--reset-config")) {
             NeedResetConfig = true;
+            continue;
         }
+
+#ifdef __EMSCRIPTEN__
+        if (!strncmp(argv[i], "--canvas=", strlen("--canvas="))) {
+            sViewSize tmpSize;
+            if (sscanf(argv[i], "--canvas=%dx%d", &tmpSize.Width, &tmpSize.Height) == 2
+                && tmpSize.Width > 0 && tmpSize.Height > 0) {
+                CanvasSize = tmpSize;
+            }
+            continue;
+        }
+
+        if (!strcmp(argv[i], "--mobile")) {
+            MobileDevice = true;
+        }
+#endif // __EMSCRIPTEN__
     }
 
     LogGameAndLibsVersion();
@@ -453,9 +770,14 @@ int main(int argc, char *argv[])
     }
 
     // should be called after vw_InitText(), since we need find language index numbers
-    bool FirstStart = LoadXMLConfigFile(NeedResetConfig);
+    FirstStart = LoadXMLConfigFile(NeedResetConfig);
+    if (NeedBench) {
+        FirstStart = false;
+        ChangeGameConfig().VSync = 0;
+        DisableConfigSave();
+    }
 
-    if (!VideoConfig(FirstStart)) {
+    if (!VideoConfig()) {
         vw_ReleaseText();
         vw_ShutdownVFS();
         SDL_Quit();
@@ -483,86 +805,35 @@ int main(int argc, char *argv[])
     }
     vw_SetTextLanguage(GameConfig().MenuLanguage);
 
-RecreateWindow:
-
-    if (!vw_CreateWindow("AstroMenace", GameConfig().Width, GameConfig().Height,
-                         GameConfig().Fullscreen, GameConfig().DisplayIndex)
-        || !vw_CreateOpenGLContext(GameConfig().VSync)
-        || !CheckOpenGLCapabilities(FirstStart)) {
-        vw_DeleteOpenGLContext();
-        vw_DestroyWindow();
-        vw_ShutdownFont();
-        vw_ReleaseText();
-        vw_ShutdownAudio();
-        vw_ShutdownVFS();
-        JoystickClose();
-        vw_ReleaseAllTimeThread();
-        SDL_Quit();
+    if (!OpenGameWindow() || !CheckOpenGLCapabilities()) {
+        Shutdown();
         return 1;
     }
+    PrepareToLoadAssets(); // should be called after vw_SetTextLanguage()
 
-    vw_InitOpenGLStuff(GameConfig().Width, GameConfig().Height, &ChangeGameConfig().MSAA, &ChangeGameConfig().CSAA);
+#ifdef __EMSCRIPTEN__
+    // browser will call WebLoop() for each frame after main() return
+    emscripten_set_main_loop(WebLoop, 0, false);
+#else
+    while (true) {
+        LoadAllGameAssets(); // should be called after GenerateFonts(), since we use fonts for 'LOADING' text
+        StartGame();
+        Loop();
+        StopGame();
 
-    ConfigVirtualInternalResolution();
+        if (!NeedRecreateWindow) {
+            break;
+        }
 
-    GenerateFonts(); // should be called after vw_InitText() and InitFont()
-
-    PlayMusicTheme(eMusicTheme::MENU, 4000, 4000);
-    LoadAllGameAssets(); // should be called after GenerateFonts(), since we use fonts for 'LOADING' text
-
-    // since in LoadAllGameAssets() we may have an issue with shaders, check ShadowMap
-    if (!GameConfig().UseGLSL120) {
-        ChangeGameConfig().ShadowMap = 0;
-    }
-    // VisualEffectsQuality is inverted (0 - all effects, 2 - minimum effects)
-    // should be called after LoadAllGameAssets() (shaders loading and initialization)
-    vw_InitParticleSystems(GameConfig().UseGLSL120, GameConfig().VisualEffectsQuality + 1.0f);
-    if (GameConfig().UseGLSL120) {
-        SetupObject3DShaders(); // should be called after LoadAllGameAssets()
-    }
-
-    CursorInit(NeedShowSystemCursor); // should be called after vw_InitTimeThread(0) and LoadAllGameAssets()
-    InitMenu(eMenuStatus::MAIN_MENU);
-
-    // Main loop.
-    Loop();
-
-    CursorRelease();
-    DestroyInfoObject();
-    WorkshopDestroyData();
-
-    ReleaseAllObject3D();
-    vw_ReleaseAllModel3D();
-    vw_ReleaseAllParticleSystems2D();
-    vw_ReleaseAllParticleSystems();
-    vw_ReleaseAllLights();
-
-    vw_ReleaseAllFontChars();
-    vw_ReleaseAllTextures();
-    ShadowMap_Release();
-
-    // gl stuff -> gl context -> window
-    vw_ReleaseOpenGLStuff();
-    vw_DeleteOpenGLContext();
-    vw_DestroyWindow();
-
-    // important, save config before game's window recreate
-    SaveXMLConfigFile();
-
-    if (NeedRecreateWindow) {
-        // if we change options during game mission with game restart, care about dialogs reset
-        InitDialogBoxes();
-        vw_ResetMouseButtons();
-        FirstStart = false;
-        goto RecreateWindow;
+        if (!OpenGameWindow() || !CheckOpenGLCapabilities()) {
+            Shutdown();
+            return 1;
+        }
+        PrepareToLoadAssets();
     }
 
-    vw_ShutdownFont();
-    vw_ReleaseText();
-    vw_ShutdownAudio();
-    vw_ShutdownVFS();
-    JoystickClose();
-    vw_ReleaseAllTimeThread();
-    SDL_Quit();
+    Shutdown();
+#endif // __EMSCRIPTEN__
+
     return 0;
 }

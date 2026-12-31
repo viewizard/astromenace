@@ -48,6 +48,14 @@ std::default_random_engine &GetRandomEngine()
 } // unnamed namespace
 
 /*
+ * Set seed, in order to have the same random numbers each time.
+ */
+void vw_RandSeed(unsigned Seed)
+{
+    GetRandomEngine().seed(Seed);
+}
+
+/*
  * Generate random float in range [0.0f, 1.0f).
  */
 float vw_fRand()

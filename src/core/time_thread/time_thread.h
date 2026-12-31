@@ -44,6 +44,8 @@ void vw_PauseTimeThreads();
 void vw_ResumeTimeThreads();
 // Set time thread speed for particular thread.
 void vw_SetTimeThreadSpeed(int TimeThread, float NewSpeed = 1.0f);
+// Switch to fixed time step (if this is the first call), and do one step. For benchmark only.
+void vw_FixedTimeStep(uint32_t Ticks);
 
 } // viewizard namespace
 

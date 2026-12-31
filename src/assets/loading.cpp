@@ -39,81 +39,79 @@
 namespace viewizard {
 namespace astromenace {
 
+namespace {
+
+enum class eLoadStage {
+    Start,
+    Shaders,
+    LogoFadeIn,
+    LogoFadeOut,
+    Assets
+};
+
+struct sLoadStatus {
+    eLoadStage Stage{eLoadStage::Start};
+    // logo
+    GLtexture ViewizardLogo{0};
+    uint32_t FadeEndTick{0};
+    // assets
+    GLtexture ProgressBar{0};
+    GLtexture ProgressBarBorder{0};
+    GLtexture Background{0};
+    std::vector<std::function<unsigned ()>> Tasks{};
+    size_t NextTask{0};
+    unsigned RealLoadedAssets{0};
+    unsigned AllDrawLoading{0};
+    uint32_t LastDrawTick{0};
+    uint32_t LoadCycleTicks{0};
+    bool IsLoadCycleTicksAdded{false};
+};
+
+sLoadStatus LoadStatus{};
+
+constexpr uint32_t LogoFadeTicks{2000}; // 2 sec.
+
+} // unnamed namespace
+
+
 /*
  * Draw Viewizard logotype.
  */
-static void DrawViewizardLogo(GLtexture ViewizardLogoTexture)
+static void DrawViewizardLogo(float Transp, float GreyColor)
 {
-    constexpr uint32_t FadeTicks{2000}; // 2 sec.
     sRECT SrcRect{0, 0, 512, 512};
     sRECT DstRect{static_cast<int>((GameConfig().InternalWidth - 512) / 2),
                   static_cast<int>((GameConfig().InternalHeight - 512) / 2),
                   static_cast<int>((GameConfig().InternalWidth - 512) / 2) + 512,
                   static_cast<int>((GameConfig().InternalHeight - 512) / 2) + 512};
-    float Transp{0.0f};
-    float GreyColor{1.0f};
-    uint32_t CurrentTick{0};
 
-    auto CheckEvent = [] () {
-        SDL_Event event;
-        while (SDL_PollEvent(&event)) {
-            switch (event.type) {
-            case SDL_MOUSEBUTTONDOWN:
-            case SDL_KEYDOWN:
-            case SDL_JOYBUTTONDOWN:
-                return true;
-            default:
-                break;
-            }
+    vw_BeginRendering(RI_COLOR_BUFFER);
+    vw_Start2DMode(-1, 1);
+
+    vw_Draw2D(DstRect, SrcRect, LoadStatus.ViewizardLogo, true, Transp, 0.0f,
+              sRGBCOLOR{GreyColor, GreyColor, GreyColor});
+
+    vw_End2DMode();
+    vw_EndRendering();
+}
+
+/*
+ * Check, that player don't want to see logotype any more.
+ */
+static bool IsLogoSkipped()
+{
+    SDL_Event event;
+    while (SDL_PollEvent(&event)) {
+        switch (event.type) {
+        case SDL_MOUSEBUTTONDOWN:
+        case SDL_KEYDOWN:
+        case SDL_JOYBUTTONDOWN:
+            return true;
+        default:
+            break;
         }
-        return false;
-    };
-
-    auto DrawLogo = [&] () {
-        vw_BeginRendering(RI_COLOR_BUFFER);
-        vw_Start2DMode(-1, 1);
-
-        vw_Draw2D(DstRect, SrcRect, ViewizardLogoTexture, true, Transp, 0.0f,
-                  sRGBCOLOR{GreyColor, GreyColor, GreyColor});
-
-        vw_End2DMode();
-        vw_EndRendering();
-    };
-
-    auto Loop = [&] (uint32_t LogoFade, std::function<void ()> Calculations) {
-        while (LogoFade > CurrentTick) {
-            Calculations();
-            DrawLogo();
-
-            if (CheckEvent()) {
-                return true;
-            }
-
-            SDL_Delay(10); // we don't need high FPS here, ~100 FPS should be enough
-            AudioLoop(); // important, update music buffers
-            CurrentTick = SDL_GetTicks();
-        }
-        return false;
-    };
-
-    vw_SetClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-
-    // fade-in
-    CurrentTick = SDL_GetTicks();
-    uint32_t LogoFadeIn = CurrentTick + FadeTicks;
-    if (!Loop(LogoFadeIn, [&] () {Transp = 1.0f -
-                                  static_cast<float>(LogoFadeIn - CurrentTick) / static_cast<float>(FadeTicks);})) {
-        // fade-out
-        Transp = 1.0f;
-        CurrentTick = SDL_GetTicks();
-        uint32_t LogoFadeOut = CurrentTick + FadeTicks;
-        Loop(LogoFadeOut, [&] () {
-            GreyColor = static_cast<float>(LogoFadeOut - CurrentTick) / static_cast<float>(FadeTicks);
-            vw_SetClearColor(GreyColor, GreyColor, GreyColor, 1.0f);
-        });
     }
-
-    vw_SetClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+    return false;
 }
 
 /*
@@ -193,10 +191,133 @@ static void DrawLoadProgress(unsigned int Current, unsigned int AllDrawLoading, 
 
     LastDrawTick = SDL_GetTicks();
 
+#ifndef __EMSCRIPTEN__ // we can't sleep in browser
     // small delay for last call with 100%
     if (Current == AllDrawLoading) {
         SDL_Delay(100);
     }
+#endif // __EMSCRIPTEN__
+}
+
+/*
+ * Load logotype.
+ */
+static void LogoSetup()
+{
+    vw_SetTextureAlpha(0, 0, 0);
+    vw_SetTextureProp(sTextureFilter{eTextureBasicFilter::BILINEAR}, 1,
+                      sTextureWrap{eTextureWrapMode::CLAMP_TO_EDGE},
+                      false, eAlphaCreateMode::EQUAL, false);
+    LoadStatus.ViewizardLogo = vw_LoadTexture("loading/viewizardlogo.tga");
+
+    vw_SetClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+    LoadStatus.FadeEndTick = SDL_GetTicks() + LogoFadeTicks;
+}
+
+/*
+ * Load background with progress bar and prepare list of assets.
+ */
+static void AssetsSetup()
+{
+    vw_ReleaseTexture(LoadStatus.ViewizardLogo);
+    vw_SetClearColor(0.0f, 0.0f, 0.0f, 1.0f);
+
+    // background with progress bar
+    vw_SetTextureAlpha(0, 0, 0);
+    vw_SetTextureProp(sTextureFilter{eTextureBasicFilter::BILINEAR}, 1,
+                      sTextureWrap{eTextureWrapMode::CLAMP_TO_EDGE},
+                      true, eAlphaCreateMode::GREYSC, false);
+    LoadStatus.ProgressBar = vw_LoadTexture("loading/loading_line.tga");
+    LoadStatus.ProgressBarBorder = vw_LoadTexture("loading/loading_back.tga");
+    vw_SetTextureProp(sTextureFilter{eTextureBasicFilter::BILINEAR}, 1,
+                      sTextureWrap{eTextureWrapMode::CLAMP_TO_EDGE},
+                      false, eAlphaCreateMode::GREYSC, false);
+    LoadStatus.Background = vw_LoadTexture("loading/loading0" + std::to_string(1 + vw_uRandNum(3)) + ".tga");
+
+    LoadStatus.LastDrawTick = SDL_GetTicks();
+    LoadStatus.AllDrawLoading = GetAudioAssetsLoadValue() +
+                                GetModel3DAssetsLoadValue() +
+                                GetTextureAssetsLoadValue();
+
+    AddAudioAssetLoadTasks(LoadStatus.Tasks);
+    AddModel3DAssetLoadTasks(LoadStatus.Tasks);
+    AddTextureAssetLoadTasks(LoadStatus.Tasks);
+}
+
+/*
+ * Do the next step of assets loading, should be called until it return true (all assets loaded).
+ * Each step draw one frame, and load assets until time budget (in ticks) is exhausted.
+ */
+bool LoadAllGameAssetsStep(uint32_t TicksBudget)
+{
+    const uint32_t CurrentTick = SDL_GetTicks();
+    // time left till the end of logo's fade-in or fade-out, in the [0.0f, 1.0f] range
+    const float FadeLeft = (LoadStatus.FadeEndTick > CurrentTick)
+                           ? static_cast<float>(LoadStatus.FadeEndTick - CurrentTick) / static_cast<float>(LogoFadeTicks)
+                           : 0.0f;
+
+    switch (LoadStatus.Stage) {
+    case eLoadStage::Start:
+        // fill screen with white at start, since shaders load could take some time
+        vw_SetClearColor(1.0f, 1.0f, 1.0f, 1.0f);
+        vw_BeginRendering(RI_COLOR_BUFFER);
+        vw_EndRendering();
+        LoadStatus.Stage = eLoadStage::Shaders;
+        return false;
+
+    case eLoadStage::Shaders:
+        // NOTE shaders should be load first (since OpenGL 3.1),
+        // since in OpenGL 3.1+ Fixed Function Pipeline was removed
+        if (GameConfig().UseGLSL120) {
+            ChangeGameConfig().UseGLSL120 = ForEachShaderAssetLoad(AudioLoop);
+        }
+        LogoSetup();
+        LoadStatus.Stage = eLoadStage::LogoFadeIn;
+        return false;
+
+    case eLoadStage::LogoFadeIn:
+        DrawViewizardLogo(1.0f - FadeLeft, 1.0f);
+        if (IsLogoSkipped()) {
+            AssetsSetup();
+            LoadStatus.Stage = eLoadStage::Assets;
+        } else if (FadeLeft <= 0.0f) {
+            LoadStatus.FadeEndTick = SDL_GetTicks() + LogoFadeTicks;
+            LoadStatus.Stage = eLoadStage::LogoFadeOut;
+        }
+        return false;
+
+    case eLoadStage::LogoFadeOut:
+        vw_SetClearColor(FadeLeft, FadeLeft, FadeLeft, 1.0f);
+        DrawViewizardLogo(1.0f, FadeLeft);
+        if (IsLogoSkipped() || FadeLeft <= 0.0f) {
+            AssetsSetup();
+            LoadStatus.Stage = eLoadStage::Assets;
+        }
+        return false;
+
+    case eLoadStage::Assets:
+        break;
+    }
+
+    while (LoadStatus.NextTask < LoadStatus.Tasks.size()) {
+        LoadStatus.RealLoadedAssets += LoadStatus.Tasks[LoadStatus.NextTask++]();
+        if (SDL_GetTicks() - CurrentTick >= TicksBudget) {
+            break;
+        }
+    }
+    DrawLoadProgress(LoadStatus.RealLoadedAssets, LoadStatus.AllDrawLoading, LoadStatus.LastDrawTick,
+                     LoadStatus.Background, LoadStatus.ProgressBar, LoadStatus.ProgressBarBorder,
+                     LoadStatus.LoadCycleTicks, LoadStatus.IsLoadCycleTicksAdded);
+
+    if (LoadStatus.NextTask < LoadStatus.Tasks.size()) {
+        return false;
+    }
+
+    vw_ReleaseTexture(LoadStatus.ProgressBar);
+    vw_ReleaseTexture(LoadStatus.ProgressBarBorder);
+    vw_ReleaseTexture(LoadStatus.Background);
+    LoadStatus = sLoadStatus{};
+    return true;
 }
 
 /*
@@ -204,62 +325,15 @@ static void DrawLoadProgress(unsigned int Current, unsigned int AllDrawLoading, 
  */
 void LoadAllGameAssets()
 {
-    // fill screen with white at start, since shaders load could take some time
-    vw_SetClearColor(1.0f, 1.0f, 1.0f, 1.0f);
-    vw_BeginRendering(RI_COLOR_BUFFER);
-    vw_EndRendering();
-
-    // NOTE shaders should be load first (since OpenGL 3.1),
-    // since in OpenGL 3.1+ Fixed Function Pipeline was removed
-    if (GameConfig().UseGLSL120) {
-        ChangeGameConfig().UseGLSL120 = ForEachShaderAssetLoad(AudioLoop);
-    }
-
-    // Viewizard logo
-    vw_SetTextureAlpha(0, 0, 0);
-    vw_SetTextureProp(sTextureFilter{eTextureBasicFilter::BILINEAR}, 1,
-                      sTextureWrap{eTextureWrapMode::CLAMP_TO_EDGE},
-                      false, eAlphaCreateMode::EQUAL, false);
-    GLtexture ViewizardLogo = vw_LoadTexture("loading/viewizardlogo.tga");
-    DrawViewizardLogo(ViewizardLogo);
-    vw_ReleaseTexture(ViewizardLogo);
-
-    // background with progress bar
-    vw_SetTextureAlpha(0, 0, 0);
-    vw_SetTextureProp(sTextureFilter{eTextureBasicFilter::BILINEAR}, 1,
-                      sTextureWrap{eTextureWrapMode::CLAMP_TO_EDGE},
-                      true, eAlphaCreateMode::GREYSC, false);
-    GLtexture ProgressBar = vw_LoadTexture("loading/loading_line.tga");
-    GLtexture ProgressBarBorder = vw_LoadTexture("loading/loading_back.tga");
-    vw_SetTextureProp(sTextureFilter{eTextureBasicFilter::BILINEAR}, 1,
-                      sTextureWrap{eTextureWrapMode::CLAMP_TO_EDGE},
-                      false, eAlphaCreateMode::GREYSC, false);
-    GLtexture Background = vw_LoadTexture("loading/loading0" + std::to_string(1 + vw_uRandNum(3)) + ".tga");
-
-    uint32_t LastDrawTick = SDL_GetTicks();
-    unsigned RealLoadedAssets{0};
-    unsigned AllDrawLoading{GetAudioAssetsLoadValue() +
-                            GetModel3DAssetsLoadValue() +
-                            GetTextureAssetsLoadValue()};
-
-    uint32_t LoadCycleTicks = 0;
-    bool IsLoadCycleTicksAdded = false;
-
-    auto UpdateLoadStatus = [&] (unsigned AssetValue) {
-        RealLoadedAssets += AssetValue;
-        DrawLoadProgress(RealLoadedAssets, AllDrawLoading, LastDrawTick,
-                         Background, ProgressBar, ProgressBarBorder,
-                         LoadCycleTicks, IsLoadCycleTicksAdded);
+    // check progress bar after each asset, DrawLoadProgress() care about FPS
+    while (!LoadAllGameAssetsStep(0)) {
+        if (LoadStatus.Stage == eLoadStage::LogoFadeIn
+            || LoadStatus.Stage == eLoadStage::LogoFadeOut) {
+            SDL_Delay(10); // we don't need high FPS here, ~100 FPS should be enough
+        }
         // important, update music buffers
         AudioLoop();
-    };
-    ForEachAudioAssetLoad(UpdateLoadStatus);
-    ForEachModel3DAssetLoad(UpdateLoadStatus);
-    ForEachTextureAssetLoad(UpdateLoadStatus);
-
-    vw_ReleaseTexture(ProgressBar);
-    vw_ReleaseTexture(ProgressBarBorder);
-    vw_ReleaseTexture(Background);
+    }
 }
 
 } // astromenace namespace

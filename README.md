@@ -204,3 +204,20 @@ If needed, the default locations of those files can be overridden via `DESKTOP_F
 ```
 ~/astromenace/bin/astromenace
 ```
+
+## Build (Web)
+
+Needs everything from "Build (macOS, Linux, BSD)" (the native binary creates the game data file) and the [Emscripten SDK](https://emscripten.org/docs/getting_started/downloads.html).
+
+```
+EMSDK=~/emsdk web/build.sh
+```
+
+Copy `build-web/dist` to any web server, no special headers are needed. The browser needs WebGL 2.
+
+Tests need Node.js 22+ and a Chromium based browser:
+```
+BROWSER=chromium web/test.mjs
+```
+
+Settings and pilot profiles are saved in the browser's `localStorage`. See [docs/web-performance.md](docs/web-performance.md) for measurements.

@@ -413,12 +413,10 @@ unsigned GetTextureAssetsLoadValue()
 }
 
 /*
- * Cycle with function callback on each texture asset load.
+ * Add load task for each texture asset load.
  */
-void ForEachTextureAssetLoad(std::function<void (unsigned AssetValue)> function)
+void AddTextureAssetLoadTasks(std::vector<std::function<unsigned ()>> &Tasks)
 {
-    vw_SetTextureAlpha(0, 0, 0);
-
 #ifndef NDEBUG
     {
         std::unordered_set<unsigned> CollisionTest;
@@ -435,12 +433,15 @@ void ForEachTextureAssetLoad(std::function<void (unsigned AssetValue)> function)
 #endif // NDEBUG
 
     for (auto &tmpAsset : TextureMap) {
-        vw_SetTextureProp(sTextureFilter{tmpAsset.second.TextFilter},
-                          tmpAsset.second.NeedAnisotropy ? GameConfig().AnisotropyLevel : 1,
-                          sTextureWrap{tmpAsset.second.TextWrap}, tmpAsset.second.Alpha,
-                          tmpAsset.second.AlphaMode, tmpAsset.second.MipMap);
-        tmpAsset.second.PreloadedTexture = vw_LoadTexture(tmpAsset.second.TextureFile);
-        function(TextureLoadValue);
+        Tasks.emplace_back([&tmpAsset] () {
+            vw_SetTextureAlpha(0, 0, 0);
+            vw_SetTextureProp(sTextureFilter{tmpAsset.second.TextFilter},
+                              tmpAsset.second.NeedAnisotropy ? GameConfig().AnisotropyLevel : 1,
+                              sTextureWrap{tmpAsset.second.TextWrap}, tmpAsset.second.Alpha,
+                              tmpAsset.second.AlphaMode, tmpAsset.second.MipMap);
+            tmpAsset.second.PreloadedTexture = vw_LoadTexture(tmpAsset.second.TextureFile);
+            return TextureLoadValue;
+        });
     }
 }
 
@@ -459,9 +460,9 @@ void ChangeTexturesAnisotropyLevel()
 }
 
 /*
- * Get preloaded texture asset (preloaded by ForEachTextureAssetLoad() call).
+ * Get preloaded texture asset (preloaded by LoadAllGameAssetsStep() call).
  * Note, we don't validate textures, caller should care about call
- * ForEachTextureAssetLoad() each time, when this need.
+ * LoadAllGameAssetsStep() each time, when this need.
  */
 GLtexture GetPreloadedTextureAsset(unsigned FileNameHash)
 {

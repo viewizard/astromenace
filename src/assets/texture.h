@@ -37,13 +37,13 @@ namespace astromenace {
 
 // Get all texture assets load value.
 unsigned GetTextureAssetsLoadValue();
-// Cycle with function callback on each texture asset load.
-void ForEachTextureAssetLoad(std::function<void (unsigned AssetValue)> function);
+// Add load task for each texture asset load.
+void AddTextureAssetLoadTasks(std::vector<std::function<unsigned ()>> &Tasks);
 // Change anisotropy level for all textures that was loaded with anisotropy.
 void ChangeTexturesAnisotropyLevel();
-// Get preloaded texture asset (preloaded by ForEachTextureAssetLoad() call).
+// Get preloaded texture asset (preloaded by LoadAllGameAssetsStep() call).
 // Note, we don't validate textures, caller should care about call
-// ForEachTextureAssetLoad() each time, when this need.
+// LoadAllGameAssetsStep() each time, when this need.
 GLtexture GetPreloadedTextureAsset(unsigned FileNameHash);
 
 } // astromenace namespace

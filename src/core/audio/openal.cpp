@@ -70,6 +70,7 @@ void ResetALError()
     alGetError();
 }
 
+#ifndef __EMSCRIPTEN__
 /*
  * Check ALUT errors.
  */
@@ -82,6 +83,7 @@ ALboolean CheckALUTError(const char *FunctionName)
     }
     return AL_TRUE;
 }
+#endif // __EMSCRIPTEN__
 
 /*
  * Check OpenAL source status.

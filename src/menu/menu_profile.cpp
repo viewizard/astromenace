@@ -40,6 +40,9 @@
 #include <sstream>
 #include <iomanip>
 #include <string.h>
+#ifdef __EMSCRIPTEN__
+#include "../platform/web.h"
+#endif // __EMSCRIPTEN__
 
 // NOTE switch to nested namespace definition (namespace A::B::C { ... }) (since C++17)
 namespace viewizard {
@@ -180,6 +183,24 @@ void DeleteRecord()
 //------------------------------------------------------------------------------------
 void ProfileInputText()
 {
+#ifdef __EMSCRIPTEN__
+    // page have own input field for devices without keyboard
+    sRECT InputRect(GameConfig().InternalWidth / 2 - 372, 230 - 4, GameConfig().InternalWidth / 2 - 372 + 590, 230 + 26);
+    if (vw_MouseOverRect(InputRect) && vw_GetMouseLeftClick(true)) {
+        WebAskText(ConvertUTF8.to_bytes(NewProfileName));
+    }
+    std::string NewText{};
+    if (WebGetText(NewText)) {
+        NewProfileName.clear();
+        for (auto &symbolUTF32 : ConvertUTF8.from_bytes(NewText)) {
+            if (vw_TextWidthUTF32(NewProfileName) >= 540) {
+                break;
+            }
+            NewProfileName += symbolUTF32;
+        }
+    }
+#endif // __EMSCRIPTEN__
+
     // <Ctrl>+<V> for copy text from clipboard.
     if ((vw_GetKeyStatus(SDLK_RCTRL) || vw_GetKeyStatus(SDLK_LCTRL)) && vw_GetKeyStatus(SDLK_v) && SDL_HasClipboardText() == SDL_TRUE) {
         char *tmpUTF8 = SDL_GetClipboardText();

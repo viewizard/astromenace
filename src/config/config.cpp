@@ -38,6 +38,9 @@
 #include "SDL2/SDL.h"
 #include <fstream>
 #include <string.h>
+#ifdef __EMSCRIPTEN__
+#include "../platform/web.h"
+#endif // __EMSCRIPTEN__
 
 // NOTE switch to nested namespace definition (namespace A::B::C { ... }) (since C++17)
 namespace viewizard {
@@ -46,6 +49,7 @@ namespace astromenace {
 namespace {
 
 sGameConfig Config;
+bool ConfigSaveDisabled{false};
 
 const std::string ConfigFileName{"config.xml"};
 const std::string ProfilesFileName{std::string{"PilotProfiles_"} +
@@ -178,10 +182,22 @@ static void SavePilotProfiles()
 }
 
 /*
+ * Don't change configuration files any more.
+ */
+void DisableConfigSave()
+{
+    ConfigSaveDisabled = true;
+}
+
+/*
  * Save configuration file.
  */
 void SaveXMLConfigFile()
 {
+    if (ConfigSaveDisabled) {
+        return;
+    }
+
     if (GetConfigPath().empty()) {
         std::cerr << __func__ << "(): config path not set.\n";
         return;
@@ -262,6 +278,11 @@ void SaveXMLConfigFile()
     }
 
     XMLdoc->Save(GetConfigPath() + ConfigFileName);
+
+#ifdef __EMSCRIPTEN__
+    WebStorageSave(ConfigFileName);
+    WebStorageSave(ProfilesFileName);
+#endif // __EMSCRIPTEN__
 }
 
 /*
@@ -364,6 +385,11 @@ bool LoadXMLConfigFile(bool NeedResetConfig)
         std::cerr << __func__ << "(): config path not set.\n";
         return false;
     }
+
+#ifdef __EMSCRIPTEN__
+    WebStorageLoad(ConfigFileName);
+    WebStorageLoad(ProfilesFileName);
+#endif // __EMSCRIPTEN__
 
     LoadPilotProfiles();
 

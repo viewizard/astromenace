@@ -41,7 +41,9 @@
     #define GL_GLEXT_LEGACY
     #define __glext_h_
     #include <GL/gl.h>
+#ifndef __EMSCRIPTEN__ // we have own version of glu functions for web
     #include <GL/glu.h>
+#endif // __EMSCRIPTEN__
     #undef __glext_h_
 #endif
 
@@ -65,6 +67,10 @@
 #undef GL_VERSION_4_6
 
 #include "glext.h" // provide glext.h version we need
+
+#ifdef __EMSCRIPTEN__
+#include "gles/shim.h" // OpenGL functions, that WebGL doesn't have
+#endif // __EMSCRIPTEN__
 
 namespace viewizard {
 
