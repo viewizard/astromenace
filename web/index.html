@@ -1,0 +1,334 @@
+<!DOCTYPE html>
+<!--
+Part of AstroMenace, web version. The page is based on the one of Cro-Mag Rally's web version.
+SPDX-License-Identifier: GPL-3.0-or-later
+-->
+<html lang="en">
+<head>
+	<title>AstroMenace</title>
+	<meta charset="utf-8">
+	<meta name="description" content="AstroMenace, a hardcore 3D space scroll-shooter by Viewizard, for the web">
+	<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+	<meta name="theme-color" content="#000000">
+	<meta name="mobile-web-app-capable" content="yes">
+	<meta name="apple-mobile-web-app-capable" content="yes">
+	<link rel="icon" href="astromenace_128.png">
+	<style>
+	:root {
+		--accent: #50b0f0;
+	}
+	a {
+		color: var(--accent);
+	}
+	body {
+		color: #ccc;
+		font: 16px monospace;
+		background: black;
+		margin: 0;
+		overflow: hidden;
+		position: fixed;
+		inset: 0;
+		display: flex;
+		flex-direction: column;
+	}
+	/* The game has a fixed picture size (see page.js), scaled to fit here with black bars around. */
+	#view {
+		flex: 1;
+		min-height: 0;
+		position: relative;
+		container-type: size;
+	}
+	canvas {
+		--ratio: calc(16 / 9);
+		display: block;
+		position: absolute;
+		inset: 0;
+		margin: auto;
+		width: min(100cqw, 100cqh * var(--ratio)) !important;
+		height: min(100cqh, 100cqw / var(--ratio)) !important;
+		outline: none;
+		touch-action: none;
+	}
+
+	/* Start screen, loading, errors */
+	#overlay {
+		position: absolute;
+		inset: 0;
+		z-index: 1;
+		display: none;
+		flex-direction: column;
+		align-items: center;
+		overflow: auto;
+		padding: 20px;
+		text-align: center;
+		background: #000a;
+	}
+	body.start #overlay, body.loading #overlay, body.message #overlay {
+		display: flex;
+	}
+	#start, #loading, #message {
+		display: none;
+		margin: auto;			/* (unlike justify-content, this keeps the top reachable if it doesn't fit) */
+	}
+	body.start #start, body.loading:not(.message) #loading, body.message #message {
+		display: block;
+	}
+	h1 {
+		margin: 0 0 12px;
+		color: var(--accent);
+	}
+	button, select {
+		font: inherit;
+		color: #fff;
+		background: #222;
+		border: 1px solid var(--accent);
+		border-radius: 12px;
+		padding: 10px 20px;
+		cursor: pointer;
+	}
+	select {
+		padding: 6px 10px;
+	}
+	#play {
+		font-size: 24px;
+		padding: 14px 36px;
+		margin: 12px;
+	}
+	#start small {
+		display: block;
+		line-height: 1.6;
+		color: #999;
+	}
+	body.touch .keyboard, body:not(.touch) .fingers {
+		display: none;
+	}
+	#spinner {
+		width: 48px;
+		height: 48px;
+		margin: 0 auto 16px;
+		border: 3px solid #333;
+		border-left-color: var(--accent);
+		border-radius: 50%;
+		animation: spin 1.1s infinite linear;
+	}
+	@keyframes spin {
+		to { transform: rotate(360deg); }
+	}
+	#message p {
+		max-width: 500px;
+		white-space: pre-wrap;
+		overflow-wrap: anywhere;
+	}
+
+	#fullscreen {
+		position: absolute;
+		z-index: 2;
+		top: calc(8px + env(safe-area-inset-top));
+		left: calc(12px + env(safe-area-inset-left));
+		padding: 0;
+		width: 44px;
+		height: 40px;
+		opacity: .5;
+		transition: opacity .3s;
+	}
+	/* Out of the way while playing: comes back when the mouse moves, or in menus on touch screens. */
+	body.idle:not(.touch) #fullscreen, body.touch.game #fullscreen, body.no-fullscreen #fullscreen {
+		opacity: 0;
+		pointer-events: none;
+	}
+	body.idle canvas {
+		cursor: none;
+	}
+
+	/* Touch controls: over the picture in landscape, below it in portrait. */
+	#touch {
+		--key: clamp(48px, 16vh, 68px);
+		--edge: 12px;
+		display: none;
+		position: absolute;
+		inset: 0;
+		pointer-events: none;
+		user-select: none;
+		-webkit-user-select: none;
+		-webkit-touch-callout: none;
+	}
+	body.touch:not(.start):not(.loading):not(.message) #touch {
+		display: block;
+	}
+	#touch div {
+		box-sizing: border-box;
+	}
+	.group {
+		position: absolute;
+		bottom: calc(var(--edge) + env(safe-area-inset-bottom));
+		display: grid;
+		gap: 6px;
+		pointer-events: auto;
+		touch-action: none;
+	}
+	.left {
+		left: calc(var(--edge) + env(safe-area-inset-left));
+	}
+	.right {
+		right: calc(var(--edge) + env(safe-area-inset-right));
+	}
+	.key {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		border: 1px solid #50b0f0a0;
+		border-radius: 14px;
+		background: #00306050;
+		color: #fff;
+		font-size: 13px;
+		text-shadow: 0 0 3px #000;
+	}
+	.key.held {
+		background: #50b0f0c0;
+	}
+
+	#arrows {
+		grid-template: repeat(3, var(--key)) / repeat(3, var(--key));
+	}
+	#arrows .key { font-size: 22px; }
+	#up { grid-area: 1 / 2; }
+	#left { grid-area: 2 / 1; }
+	#right { grid-area: 2 / 3; }
+	#down { grid-area: 3 / 2; }
+	/* Invisible corners: two directions at once. */
+	#upleft { grid-area: 1 / 1; }
+	#upright { grid-area: 1 / 3; }
+	#downleft { grid-area: 3 / 1; }
+	#downright { grid-area: 3 / 3; }
+	.corner { opacity: 0; }
+
+	#weapons {
+		grid-template: repeat(3, var(--key)) / repeat(3, var(--key));
+	}
+	#weapons .key { border-radius: 50%; }
+	#second { grid-area: 1 / 1 / 2 / 2; }
+	#fire { grid-area: 2 / 2 / 4 / 4; font-size: 18px; }
+
+	#pause {
+		position: absolute;
+		top: calc(8px + env(safe-area-inset-top));
+		left: calc(50% - 26px);
+		width: 52px;
+		height: 40px;
+		pointer-events: auto;
+		touch-action: none;
+	}
+	/* Menus are made for a mouse, so taps are all they need. */
+	body:not(.game) #touch > * {
+		display: none;
+	}
+
+	/* Pilot's name, since the game can't open the keyboard of a phone. */
+	#name {
+		display: none;
+		position: absolute;
+		z-index: 3;
+		inset: 0;
+		padding: 20px;
+		align-items: flex-start;
+		justify-content: center;
+		background: #000a;
+	}
+	body.name #name {
+		display: flex;
+	}
+	#name input {
+		font: inherit;
+		min-width: 0;
+		width: 16em;
+		color: #fff;
+		background: #111;
+		border: 1px solid var(--accent);
+		border-radius: 12px;
+		padding: 10px;
+		margin-right: 8px;
+	}
+	@media (orientation: portrait) {
+		#touch {
+			--key: clamp(44px, 14.5vw, 68px);
+			position: relative;
+			inset: auto;
+			flex: none;
+			height: calc(var(--key) * 3 + 90px + env(safe-area-inset-bottom));
+		}
+	}
+	</style>
+</head>
+<body class="start">
+	<div id="view">
+		<canvas id="canvas" tabindex="-1"></canvas>
+	</div>
+
+	<div id="touch">
+		<div id="arrows" class="group left">
+			<div id="upleft" class="key corner"></div>
+			<div id="up" class="key">▲</div>
+			<div id="upright" class="key corner"></div>
+			<div id="left" class="key">◀</div>
+			<div id="right" class="key">▶</div>
+			<div id="downleft" class="key corner"></div>
+			<div id="down" class="key">▼</div>
+			<div id="downright" class="key corner"></div>
+		</div>
+		<div id="weapons" class="group right">
+			<div id="second" class="key">SECOND</div>
+			<div id="fire" class="key">FIRE</div>
+		</div>
+		<div id="pause" class="key">❚❚</div>
+	</div>
+
+	<form id="name">
+		<input id="nametext" maxlength="40" autocomplete="off" autocapitalize="words" spellcheck="false" aria-label="Pilot's name">
+		<button>OK</button>
+	</form>
+
+	<button id="fullscreen" title="Fullscreen">⛶</button>
+
+	<div id="overlay">
+		<div id="start">
+			<h1>AstroMenace</h1>
+			<button id="play">Play</button>
+			<small>
+				@DOWNLOAD_SIZE@ MB download<br>
+				<label>Resolution:
+					<select id="resolution">
+						<option value="1920x1080">1920 × 1080</option>
+						<option value="1280x720">1280 × 720</option>
+						<option value="960x540">960 × 540 (faster)</option>
+					</select>
+				</label><br><br>
+				<span class="keyboard">
+					Move: mouse or arrow keys · Fire: left mouse button or Ctrl<br>
+					Secondary fire: right mouse button or Space · Menu: Escape<br>
+					You can change the controls in the options. Gamepads work, too.
+				</span>
+				<span class="fingers">
+					Move: arrows, or drag a finger over the picture<br>
+					Fire: FIRE and SECOND · Menu: ❚❚
+				</span><br><br>
+				© 2006-2025 Mikhail Kurinnoi, Viewizard ·
+				<a href="https://github.com/viewizard/astromenace">Original game</a> ·
+				<a href="https://github.com/midzer/astromenace/tree/web">Web port</a><br>
+				<a href="licenses/GPL-3.0.txt">GPL-3.0-or-later</a> · 3D models by Max Shelekhov, 3drt.com,
+				<a href="licenses/CC-BY-SA-4.0.txt">CC BY-SA 4.0</a> · <a href="licenses/LICENSE.md">All licenses</a>
+			</small>
+		</div>
+		<div id="loading">
+			<div id="spinner"></div>
+			<div id="progress">Loading…</div>
+		</div>
+		<div id="message">
+			<p id="text"></p>
+			<button id="retry">Retry</button>
+		</div>
+	</div>
+
+	<script src="touch.js"></script>
+	<script src="page.js"></script>
+</body>
+</html>

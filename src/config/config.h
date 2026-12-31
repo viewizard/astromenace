@@ -205,6 +205,8 @@ void ConfigVirtualInternalResolution();
 bool LoadXMLConfigFile(bool NeedResetConfig);
 // Save configuration file.
 void SaveXMLConfigFile();
+// Don't change configuration files any more.
+void DisableConfigSave();
 
 // Game's difficulty in %, calculated by profile settings (result is cached).
 // For more speed, we don't check ProfileNumber for [0, config::MAX_PROFILES) range.

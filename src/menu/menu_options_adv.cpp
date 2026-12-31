@@ -294,6 +294,7 @@ void OptionsAdvMenu(float ContentTransp, float &ButtonTransp1, float &LastButton
 
 
 
+#ifndef __EMSCRIPTEN__ // always on
     // OpenGL Shading Language
     Y1 += Prir1;
     vw_DrawTextUTF32(X1, Y1, -280, 0, 1.0f, sRGBCOLOR{eRGBCOLOR::white}, ContentTransp, vw_GetTextUTF32("OpenGL Shading Language"));
@@ -326,6 +327,7 @@ void OptionsAdvMenu(float ContentTransp, float &ButtonTransp1, float &LastButton
         SizeI = (170-Size)/2;
         vw_DrawTextUTF32(X1+438+SizeI, Y1, 0, 0, 1.0f, sRGBCOLOR{eRGBCOLOR::orange}, ContentTransp, vw_GetTextUTF32("Not available"));
     }
+#endif // __EMSCRIPTEN__
 
 
 

@@ -224,6 +224,7 @@ void OptionsMenu(float ContentTransp, float &ButtonTransp1, float &LastButtonUpd
 
 
 
+#ifndef __EMSCRIPTEN__ // page and browser care about this
     Y1 += Prir1;
     vw_DrawTextUTF32(X1, Y1, -280, 0, 1.0f, sRGBCOLOR{eRGBCOLOR::white}, ContentTransp, vw_GetTextUTF32("Full Screen"));
     if (DrawButton128_2(X1+300, Y1-6, vw_GetTextUTF32("Off"), ContentTransp, DetectWindowSizeArray().empty() || !Options_Fullscreen)
@@ -307,6 +308,7 @@ void OptionsMenu(float ContentTransp, float &ButtonTransp1, float &LastButtonUpd
     Size = vw_TextWidthUTF32(Options_VSync ? vw_GetTextUTF32("On") : vw_GetTextUTF32("Off"));
     SizeI = (170-Size)/2;
     vw_DrawTextUTF32(X1+438+SizeI, Y1, 0, 0, 1.0f, sRGBCOLOR{eRGBCOLOR::white}, ContentTransp, Options_VSync ? vw_GetTextUTF32("On") : vw_GetTextUTF32("Off"));
+#endif // __EMSCRIPTEN__
 
 
 
