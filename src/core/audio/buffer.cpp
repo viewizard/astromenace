@@ -38,6 +38,9 @@ another side, in this way we can reuse already created stream buffers.
 */
 
 #include "buffer.h"
+#ifdef __EMSCRIPTEN__
+#include "SDL2/SDL.h"
+#endif // __EMSCRIPTEN__
 
 namespace viewizard {
 
@@ -448,6 +451,42 @@ ALuint vw_CreateSoundBufferFromOGG(const std::string &Name)
     return Buffer;
 }
 
+#ifdef __EMSCRIPTEN__
+/*
+ * Create sound buffer from WAV file, that was loaded into memory.
+ */
+static ALuint CreateBufferFromWAVImage(const uint8_t *Data, int Size)
+{
+    SDL_AudioSpec Spec;
+    Uint8 *Samples{nullptr};
+    Uint32 Length{0};
+    if (!SDL_LoadWAV_RW(SDL_RWFromConstMem(Data, Size), 1, &Spec, &Samples, &Length)) {
+        std::cerr << __func__ << "(): " << "SDL_LoadWAV_RW() failed: " << SDL_GetError() << "\n";
+        return 0;
+    }
+
+    ALenum Format{0};
+    if (Spec.format == AUDIO_S16LSB) {
+        Format = (Spec.channels == 1) ? AL_FORMAT_MONO16 : AL_FORMAT_STEREO16;
+    } else if (Spec.format == AUDIO_U8) {
+        Format = (Spec.channels == 1) ? AL_FORMAT_MONO8 : AL_FORMAT_STEREO8;
+    } else {
+        std::cerr << __func__ << "(): " << "WAV format not supported.\n";
+        SDL_FreeWAV(Samples);
+        return 0;
+    }
+
+    ALuint Buffer{0};
+    alGenBuffers(1, &Buffer);
+    alBufferData(Buffer, Format, Samples, static_cast<ALsizei>(Length), Spec.freq);
+    SDL_FreeWAV(Samples);
+    if (!CheckALError(__func__)) {
+        return 0;
+    }
+    return Buffer;
+}
+#endif // __EMSCRIPTEN__
+
 /*
  * Create sound buffer from WAV file.
  */
@@ -468,10 +507,17 @@ ALuint vw_CreateSoundBufferFromWAV(const std::string &Name)
         return 0;
     }
 
+#ifdef __EMSCRIPTEN__ // no ALUT for web
+    Buffer = CreateBufferFromWAVImage(file->GetData(), static_cast<int>(file->GetSize()));
+    if (!Buffer) {
+        return 0;
+    }
+#else
     Buffer = alutCreateBufferFromFileImage(file->GetData(), static_cast<ALsizei>(file->GetSize()));
     if (!CheckALUTError(__func__)) {
         return 0;
     }
+#endif // __EMSCRIPTEN__
 
     vw_fclose(file);
 

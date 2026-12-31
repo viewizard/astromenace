@@ -4,5 +4,6 @@ CppCheckResults.xml
 CMakeLists.txt.user
 .vscode
 build
+build-web
 bin
 
